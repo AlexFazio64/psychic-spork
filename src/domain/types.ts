@@ -1,0 +1,340 @@
+export type TmdbAuthType = 'v4_bearer' | 'v3_key';
+
+export interface AppSettings {
+  apiKey: string;
+  authType: TmdbAuthType;
+  primaryLanguage: string;
+  secondaryLanguage: string;
+  previewQuality: 'balanced' | 'original';
+  cacheTtlDays: number;
+}
+
+export interface BoxSpacing {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+export interface BorderRadius {
+  topLeft: number;
+  topRight: number;
+  bottomRight: number;
+  bottomLeft: number;
+}
+
+export type BorderLineStyle = 'none' | 'solid' | 'dashed' | 'dotted' | 'double';
+
+export interface BorderStyle {
+  width: number;
+  style: BorderLineStyle;
+  color: string;
+  radius: BorderRadius;
+}
+
+export type BackgroundType = 'solid' | 'transparent' | 'linear-gradient' | 'radial-gradient';
+
+export interface BackgroundStyle {
+  type: BackgroundType;
+  color: string;
+  gradientFrom: string;
+  gradientTo: string;
+  gradientAngle: number;
+}
+
+export type ShadowPreset = 'none' | 'soft' | 'medium' | 'dramatic' | 'inset';
+
+export type ObjectFitMode = 'cover' | 'contain' | 'fill';
+
+export type SizingMode = 'fixed-canvas' | 'fixed-slot' | 'auto-fit';
+
+export interface GridConfig {
+  sizingMode: SizingMode;
+  columns: number;
+  rows: number;
+  canvasWidth: number;
+  canvasHeight: number;
+  slotWidth: number;
+  slotHeight: number;
+  targetAspectRatio: string;
+  slotAspectRatio: string;
+}
+
+export interface CaptionStyle {
+  enabled: boolean;
+  position: 'bottom' | 'overlay-bottom' | 'top';
+  showYear: boolean;
+  fontSize: number;
+  color: string;
+  background: string;
+}
+
+export interface GlobalStyle {
+  background: BackgroundStyle;
+  outerPadding: BoxSpacing;
+  gapX: number;
+  gapY: number;
+  slotBackground: BackgroundStyle;
+  slotPadding: BoxSpacing;
+  border: BorderStyle;
+  shadow: ShadowPreset;
+  opacity: number;
+  objectFit: ObjectFitMode;
+  objectPosition: string;
+  caption: CaptionStyle;
+  customCssEnabled: boolean;
+  customCss: string;
+}
+
+export interface SlotStyleOverride {
+  slotBackground?: Partial<BackgroundStyle>;
+  slotPadding?: Partial<BoxSpacing>;
+  border?: {
+    width?: number;
+    style?: BorderLineStyle;
+    color?: string;
+    radius?: Partial<BorderRadius>;
+  };
+  shadow?: ShadowPreset;
+  opacity?: number;
+  objectFit?: ObjectFitMode;
+  objectPosition?: string;
+  zoom?: number;
+  rotation?: number;
+  caption?: Partial<CaptionStyle>;
+  captionText?: string;
+}
+
+export type ImageKind = 'tmdb' | 'local' | 'remote';
+export type ImageCategory = 'poster' | 'backdrop' | 'square' | 'other';
+export type CorsStatus = 'ok' | 'blocked' | 'unknown' | 'error';
+
+export interface ImageSource {
+  kind: ImageKind;
+  category: ImageCategory;
+  filePath?: string;
+  localAssetId?: string;
+  localFileName?: string;
+  embeddedDataUrl?: string;
+  url: string;
+  previewUrl?: string;
+  width: number;
+  height: number;
+  aspectRatio: number;
+  language?: string | null;
+  corsStatus?: CorsStatus;
+}
+
+export interface TmdbMovieRef {
+  id: number;
+  title: string;
+  originalTitle: string;
+  releaseYear: number | null;
+  originalLanguage: string;
+  posterPath?: string | null;
+  backdropPath?: string | null;
+}
+
+export type SlotStatus = 'confirmed' | 'skipped' | 'placeholder' | 'manual' | 'not_found';
+
+export interface SlotItem {
+  slotId: string;
+  rawQuery: string;
+  status: SlotStatus;
+  tmdb: TmdbMovieRef | null;
+  image: ImageSource | null;
+  styleOverride: SlotStyleOverride;
+  customCss: string;
+}
+
+export type BatchRowStatus = 'pending' | 'skipped' | 'confirmed' | 'not_found' | 'manual';
+
+export interface BatchRow {
+  id: string;
+  rawQuery: string;
+  parsedTitle: string;
+  parsedYear: number | null;
+  status: BatchRowStatus;
+  linkedSlotId?: string | null;
+  lastError?: string | null;
+}
+
+export interface Project {
+  schemaVersion: 1;
+  id: string;
+  name: string;
+  updatedAt: string;
+  grid: GridConfig;
+  globalStyle: GlobalStyle;
+  items: SlotItem[];
+  batchQueue: BatchRow[];
+}
+
+export interface ProjectIndexEntry {
+  id: string;
+  name: string;
+  updatedAt: string;
+  itemCount: number;
+}
+
+export interface ProjectsIndex {
+  activeProjectId: string | null;
+  projects: ProjectIndexEntry[];
+}
+
+export interface TmdbSearchCandidate {
+  id: number;
+  title: string;
+  originalTitle: string;
+  releaseDate: string;
+  releaseYear: number | null;
+  originalLanguage: string;
+  overview: string;
+  popularity: number;
+  voteAverage: number;
+  posterPath: string | null;
+  backdropPath: string | null;
+  matchScore: number;
+  matchedIn: ('primary' | 'secondary')[];
+}
+
+export interface TmdbImageCandidate {
+  filePath: string;
+  kind: 'poster' | 'backdrop';
+  category: ImageCategory;
+  width: number;
+  height: number;
+  aspectRatio: number;
+  aspectRatioLabel: string;
+  language: string | null;
+  isTextless: boolean;
+  voteAverage: number;
+  voteCount: number;
+  thumbUrl: string;
+  previewUrl: string;
+  originalUrl: string;
+}
+
+export interface StorageStats {
+  localStorageBytes: number;
+  apiCacheCount: number;
+  apiCacheBytes: number;
+  imageCacheCount: number;
+  imageCacheBytes: number;
+  localAssetsCount: number;
+  localAssetsBytes: number;
+  browserUsageBytes: number | null;
+  browserQuotaBytes: number | null;
+}
+
+export function createId(prefix: string): string {
+  const rand =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().slice(0, 8)
+      : Math.random().toString(36).slice(2, 10);
+  return `${prefix}_${rand}`;
+}
+
+export function createDefaultSettings(): AppSettings {
+  return {
+    apiKey: '',
+    authType: 'v4_bearer',
+    primaryLanguage: 'it-IT',
+    secondaryLanguage: 'en-US',
+    previewQuality: 'balanced',
+    cacheTtlDays: 7,
+  };
+}
+
+export function createUniformSpacing(value: number): BoxSpacing {
+  return { top: value, right: value, bottom: value, left: value };
+}
+
+export function createUniformRadius(value: number): BorderRadius {
+  return { topLeft: value, topRight: value, bottomRight: value, bottomLeft: value };
+}
+
+export function createDefaultGlobalStyle(): GlobalStyle {
+  return {
+    background: {
+      type: 'solid',
+      color: '#101012',
+      gradientFrom: '#101012',
+      gradientTo: '#221f1a',
+      gradientAngle: 145,
+    },
+    outerPadding: createUniformSpacing(48),
+    gapX: 20,
+    gapY: 20,
+    slotBackground: {
+      type: 'solid',
+      color: '#1a1a1f',
+      gradientFrom: '#1a1a1f',
+      gradientTo: '#2a2621',
+      gradientAngle: 180,
+    },
+    slotPadding: createUniformSpacing(0),
+    border: {
+      width: 0,
+      style: 'solid',
+      color: '#e2a43b',
+      radius: createUniformRadius(8),
+    },
+    shadow: 'soft',
+    opacity: 1,
+    objectFit: 'cover',
+    objectPosition: '50% 50%',
+    caption: {
+      enabled: false,
+      position: 'overlay-bottom',
+      showYear: true,
+      fontSize: 16,
+      color: '#f2efe9',
+      background: 'rgba(12, 12, 14, 0.78)',
+    },
+    customCssEnabled: true,
+    customCss: '',
+  };
+}
+
+export function createDefaultGrid(): GridConfig {
+  return {
+    sizingMode: 'auto-fit',
+    columns: 4,
+    rows: 2,
+    canvasWidth: 2560,
+    canvasHeight: 1440,
+    slotWidth: 400,
+    slotHeight: 600,
+    targetAspectRatio: '16:9',
+    slotAspectRatio: '2:3',
+  };
+}
+
+export function createEmptySlot(
+  rawQuery = '',
+  status: SlotStatus = 'placeholder',
+): SlotItem {
+  return {
+    slotId: createId('slot'),
+    rawQuery,
+    status,
+    tmdb: null,
+    image: null,
+    styleOverride: {},
+    customCss: '',
+  };
+}
+
+export function createDefaultProject(name = 'Nuovo collage'): Project {
+  return {
+    schemaVersion: 1,
+    id: createId('proj'),
+    name,
+    updatedAt: new Date().toISOString(),
+    grid: createDefaultGrid(),
+    globalStyle: createDefaultGlobalStyle(),
+    items: [],
+    batchQueue: [],
+  };
+}
