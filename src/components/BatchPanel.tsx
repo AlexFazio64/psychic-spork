@@ -414,9 +414,9 @@ export function BatchPanel({ onOpenSettings }: BatchPanelProps) {
                 <div key={cand.id} className="result-card">
                   <div className="result-thumb">
                     {cand.posterPath ? (
-                      <img src={buildTmdbImageUrl(cand.posterPath, 'w185')} alt={cand.title} />
+                      <img src={buildTmdbImageUrl(cand.posterPath, 'w342')} alt={cand.title} />
                     ) : (
-                      <ImageIcon size={16} />
+                      <ImageIcon size={20} />
                     )}
                   </div>
                   <div className="result-meta">

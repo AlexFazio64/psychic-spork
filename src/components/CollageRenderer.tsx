@@ -19,6 +19,7 @@ interface CollageRendererProps {
   localAssetUrls: Record<string, string>;
   scopeId: string;
   interactive?: boolean;
+  enableNativeDrag?: boolean;
   selectedSlotId?: string | null;
   dragOverSlotId?: string | null;
   overrideUrls?: Record<string, string>; // usato dall'export PNG con data URL hydrated
@@ -66,6 +67,7 @@ export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererP
       localAssetUrls,
       scopeId,
       interactive = false,
+      enableNativeDrag = true,
       selectedSlotId = null,
       dragOverSlotId = null,
       overrideUrls,
@@ -165,13 +167,27 @@ export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererP
                   ]
                     .filter(Boolean)
                     .join(' ')}
-                  draggable={interactive}
-                  onClick={interactive ? () => onSelectSlot?.(item.slotId) : undefined}
+                  draggable={interactive && enableNativeDrag}
+                  onClick={interactive && enableNativeDrag ? () => onSelectSlot?.(item.slotId) : undefined}
                   onDoubleClick={interactive ? () => onDoubleClickSlot?.(item.slotId) : undefined}
-                  onDragStart={interactive ? (e) => onDragStartSlot?.(item.slotId, e) : undefined}
-                  onDragOver={interactive ? (e) => onDragOverSlot?.(item.slotId, e) : undefined}
-                  onDrop={interactive ? (e) => onDropSlot?.(item.slotId, e) : undefined}
-                  onDragLeave={interactive ? () => onDragLeaveSlot?.() : undefined}
+                  onDragStart={
+                    interactive && enableNativeDrag
+                      ? (e) => onDragStartSlot?.(item.slotId, e)
+                      : undefined
+                  }
+                  onDragOver={
+                    interactive && enableNativeDrag
+                      ? (e) => onDragOverSlot?.(item.slotId, e)
+                      : undefined
+                  }
+                  onDrop={
+                    interactive && enableNativeDrag
+                      ? (e) => onDropSlot?.(item.slotId, e)
+                      : undefined
+                  }
+                  onDragLeave={
+                    interactive && enableNativeDrag ? () => onDragLeaveSlot?.() : undefined
+                  }
                   style={{
                     background: backgroundToCss(resolved.slotBackground),
                     padding: spacingToCss(resolved.slotPadding),

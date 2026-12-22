@@ -10,6 +10,7 @@ import {
 } from './components/RightInspector.tsx';
 import { SettingsModal } from './components/SettingsModal.tsx';
 import { TopBar } from './components/TopBar.tsx';
+import { ViewportGuard } from './components/ViewportGuard.tsx';
 import { getBatchCounts } from './domain/batch.ts';
 import { StudioProvider, useStudio } from './state/studioContext.tsx';
 
@@ -35,6 +36,7 @@ function StudioShell() {
   const [mobilePane, setMobilePane] = useState<MobilePane>('preview');
   const [inspectorJump, setInspectorJump] = useState<InspectorJumpRequest | null>(null);
   const [effectiveScale, setEffectiveScale] = useState(0.35);
+  const [fullscreenNonce, setFullscreenNonce] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
 
@@ -50,6 +52,10 @@ function StudioShell() {
         effectiveScale={effectiveScale}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenExport={() => setExportOpen(true)}
+        onToggleFullscreen={() => {
+          setMobilePane('preview');
+          setFullscreenNonce((n) => n + 1);
+        }}
       />
 
       <div className="workspace" data-mobile-pane={mobilePane}>
@@ -61,6 +67,7 @@ function StudioShell() {
 
         <CollageViewport
           onEffectiveScaleChange={setEffectiveScale}
+          fullscreenRequestNonce={fullscreenNonce}
           onJumpToSearch={() => {
             setSidebarTab('search');
             setMobilePane('films');
@@ -122,6 +129,7 @@ function StudioShell() {
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <ExportModal open={exportOpen} onClose={() => setExportOpen(false)} />
       <ToastHost />
+      <ViewportGuard />
     </div>
   );
 }

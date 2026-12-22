@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowDown,
@@ -20,6 +20,7 @@ import { getBatchCounts } from '../domain/batch.ts';
 import { createEmptySlot, type TmdbSearchCandidate } from '../domain/types.ts';
 import { useStudio } from '../state/studioContext.tsx';
 import { BatchPanel } from './BatchPanel.tsx';
+import { TmdbAttribution } from './TmdbAttribution.tsx';
 
 export type SidebarTab = 'search' | 'batch' | 'list';
 
@@ -27,6 +28,18 @@ interface LeftSidebarProps {
   tab: SidebarTab;
   onTabChange: (tab: SidebarTab) => void;
   onOpenSettings: () => void;
+}
+
+interface PointerDragState {
+  pointerId: number;
+  fromIndex: number;
+  slotId: string;
+  startY: number;
+  startScrollTop: number;
+  offsetY: number;
+  lastClientY: number;
+  dropIndex: number;
+  midpoints: number[];
 }
 
 export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarProps) {
@@ -42,11 +55,24 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
   const [results, setResults] = useState<TmdbSearchCandidate[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
-  const [dragSlotId, setDragSlotId] = useState<string | null>(null);
-  const [dragOverSlotId, setDragOverSlotId] = useState<string | null>(null);
+
+  const [dragState, setDragState] = useState<{
+    slotId: string;
+    fromIndex: number;
+    offsetY: number;
+    dropIndex: number;
+  } | null>(null);
+
+  const panelBodyRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const activeDragRef = useRef<PointerDragState | null>(null);
+  const autoScrollRafRef = useRef<number | null>(null);
 
   const hasApiKey = state.settings.apiKey.trim().length > 0;
-  const batchCounts = useMemo(() => getBatchCounts(state.project.batchQueue), [state.project.batchQueue]);
+  const batchCounts = useMemo(
+    () => getBatchCounts(state.project.batchQueue),
+    [state.project.batchQueue],
+  );
   const pendingOrSkipped = batchCounts.pending + batchCounts.skipped;
 
   const existingTmdbIds = useMemo(() => {
@@ -56,6 +82,166 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
     }
     return set;
   }, [state.project.items]);
+
+  const stopAutoScroll = () => {
+    if (autoScrollRafRef.current !== null) {
+      cancelAnimationFrame(autoScrollRafRef.current);
+      autoScrollRafRef.current = null;
+    }
+  };
+
+  const computeDropIndex = (clientY: number, currentScrollTop: number): number => {
+    const drag = activeDragRef.current;
+    if (!drag) return 0;
+    const adjustedY = clientY + (currentScrollTop - drag.startScrollTop);
+    for (let i = 0; i < drag.midpoints.length; i++) {
+      const mid = drag.midpoints[i];
+      if (mid !== undefined && adjustedY < mid) {
+        return i > drag.fromIndex ? i - 1 : i;
+      }
+    }
+    return Math.max(0, drag.midpoints.length - 1);
+  };
+
+  const cancelPointerDrag = () => {
+    stopAutoScroll();
+    activeDragRef.current = null;
+    document.documentElement.classList.remove('is-reordering-slots');
+    setDragState(null);
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && activeDragRef.current) {
+        cancelPointerDrag();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      stopAutoScroll();
+      document.documentElement.classList.remove('is-reordering-slots');
+    };
+  }, []);
+
+  const startAutoScrollLoop = () => {
+    const tick = () => {
+      const drag = activeDragRef.current;
+      const scroller = panelBodyRef.current;
+      if (!drag || !scroller) {
+        autoScrollRafRef.current = null;
+        return;
+      }
+      const rect = scroller.getBoundingClientRect();
+      const edge = 56;
+      let speed = 0;
+      if (drag.lastClientY < rect.top + edge) {
+        speed = -Math.min(12, ((rect.top + edge - drag.lastClientY) / edge) * 10);
+      } else if (drag.lastClientY > rect.bottom - edge) {
+        speed = Math.min(12, ((drag.lastClientY - (rect.bottom - edge)) / edge) * 10);
+      }
+
+      if (speed !== 0) {
+        const prevTop = scroller.scrollTop;
+        scroller.scrollTop += speed;
+        if (scroller.scrollTop !== prevTop) {
+          const scrollDelta = scroller.scrollTop - drag.startScrollTop;
+          const nextOffsetY = drag.lastClientY - drag.startY + scrollDelta;
+          const nextDropIndex = computeDropIndex(drag.lastClientY, scroller.scrollTop);
+          drag.offsetY = nextOffsetY;
+          drag.dropIndex = nextDropIndex;
+          setDragState({
+            slotId: drag.slotId,
+            fromIndex: drag.fromIndex,
+            offsetY: nextOffsetY,
+            dropIndex: nextDropIndex,
+          });
+        }
+      }
+
+      autoScrollRafRef.current = requestAnimationFrame(tick);
+    };
+    if (autoScrollRafRef.current === null) {
+      autoScrollRafRef.current = requestAnimationFrame(tick);
+    }
+  };
+
+  const handleHandlePointerDown = (
+    e: React.PointerEvent<HTMLButtonElement>,
+    slotId: string,
+    fromIndex: number,
+  ) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (activeDragRef.current) return;
+
+    const listEl = listRef.current;
+    const scroller = panelBodyRef.current;
+    if (!listEl || !scroller) return;
+
+    e.stopPropagation();
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+
+    const rowNodes = Array.from(listEl.querySelectorAll<HTMLElement>('[data-reorder-item="true"]'));
+    const midpoints = rowNodes.map((node) => {
+      const r = node.getBoundingClientRect();
+      return r.top + r.height / 2;
+    });
+
+    activeDragRef.current = {
+      pointerId: e.pointerId,
+      fromIndex,
+      slotId,
+      startY: e.clientY,
+      startScrollTop: scroller.scrollTop,
+      offsetY: 0,
+      lastClientY: e.clientY,
+      dropIndex: fromIndex,
+      midpoints,
+    };
+
+    document.documentElement.classList.add('is-reordering-slots');
+    setDragState({
+      slotId,
+      fromIndex,
+      offsetY: 0,
+      dropIndex: fromIndex,
+    });
+    startAutoScrollLoop();
+  };
+
+  const handleHandlePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const drag = activeDragRef.current;
+    const scroller = panelBodyRef.current;
+    if (!drag || drag.pointerId !== e.pointerId || !scroller) return;
+
+    e.preventDefault();
+    drag.lastClientY = e.clientY;
+    const scrollDelta = scroller.scrollTop - drag.startScrollTop;
+    const offsetY = e.clientY - drag.startY + scrollDelta;
+    const dropIndex = computeDropIndex(e.clientY, scroller.scrollTop);
+    drag.offsetY = offsetY;
+    drag.dropIndex = dropIndex;
+
+    setDragState({
+      slotId: drag.slotId,
+      fromIndex: drag.fromIndex,
+      offsetY,
+      dropIndex,
+    });
+  };
+
+  const finishPointerDrag = (e: React.PointerEvent<HTMLButtonElement>, cancelled: boolean) => {
+    const drag = activeDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+
+    const { fromIndex, dropIndex } = drag;
+    cancelPointerDrag();
+
+    if (!cancelled && dropIndex !== fromIndex) {
+      dispatch({ type: 'MOVE_SLOT_TO_INDEX', fromIndex, toIndex: dropIndex });
+    }
+  };
 
   const handleSearch = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -129,7 +315,7 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
       return (slot.image.localAssetId && localAssetUrls[slot.image.localAssetId]) || null;
     }
     if (slot.image.kind === 'tmdb' && slot.image.filePath) {
-      return buildTmdbImageUrl(slot.image.filePath, 'w185');
+      return buildTmdbImageUrl(slot.image.filePath, 'w342');
     }
     return slot.image.url || null;
   };
@@ -172,7 +358,7 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
         </button>
       </div>
 
-      <div className="panel-body scroller">
+      <div ref={panelBodyRef} className="panel-body scroller">
         {tab === 'search' && (
           <>
             {!hasApiKey && (
@@ -246,9 +432,9 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
                   <div key={cand.id} className="result-card">
                     <div className="result-thumb">
                       {cand.posterPath ? (
-                        <img src={buildTmdbImageUrl(cand.posterPath, 'w185')} alt={cand.title} />
+                        <img src={buildTmdbImageUrl(cand.posterPath, 'w342')} alt={cand.title} />
                       ) : (
-                        <ImageIcon size={16} />
+                        <ImageIcon size={20} />
                       )}
                     </div>
                     <div className="result-meta">
@@ -289,13 +475,13 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
 
         {tab === 'list' && (
           <>
-            <div className="inline-row" style={{ justifyContent: 'space-between' }}>
-              <span className="stat-sub">Trascina per riordinare gli slot</span>
+            <div className="inline-row" style={{ justifyContent: 'space-between', gap: 8 }}>
+              <span className="stat-sub">Usa la maniglia o ↑↓ per riordinare</span>
               <button
                 className="btn btn-sm"
                 onClick={() => addPlaceholderSlot('Placeholder', 'placeholder')}
               >
-                <Plus size={12} />
+                <Plus size={13} />
                 <span>Slot vuoto</span>
               </button>
             </div>
@@ -303,7 +489,7 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
             {state.project.items.length === 0 ? (
               <div className="stat-sub">Nessuno slot presente nel progetto.</div>
             ) : (
-              <div className="slot-list">
+              <div ref={listRef} className="slot-list">
                 {state.project.items.map((slot, index) => {
                   const thumb = getMiniThumb(slot);
                   const title =
@@ -311,47 +497,80 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
                     slot.rawQuery ||
                     slot.image?.localFileName ||
                     `Slot #${index + 1}`;
+                  const isDragging = dragState?.slotId === slot.slotId;
+                  const showDropBefore =
+                    dragState !== null &&
+                    dragState.fromIndex !== dragState.dropIndex &&
+                    dragState.dropIndex === index &&
+                    dragState.fromIndex > index;
+                  const showDropAfter =
+                    dragState !== null &&
+                    dragState.fromIndex !== dragState.dropIndex &&
+                    dragState.dropIndex === index &&
+                    dragState.fromIndex < index;
+
                   return (
                     <div
                       key={slot.slotId}
-                      draggable
+                      data-reorder-item="true"
                       className={[
                         'slot-item-row',
                         state.selectedSlotId === slot.slotId ? 'selected' : '',
-                        dragOverSlotId === slot.slotId ? 'drag-over' : '',
+                        isDragging ? 'is-dragging' : '',
+                        showDropBefore ? 'drop-before' : '',
+                        showDropAfter ? 'drop-after' : '',
                       ]
                         .filter(Boolean)
                         .join(' ')}
+                      style={
+                        isDragging
+                          ? { transform: `translateY(${dragState.offsetY}px)` }
+                          : undefined
+                      }
                       onClick={() => dispatch({ type: 'SELECT_SLOT', slotId: slot.slotId })}
-                      onDragStart={() => setDragSlotId(slot.slotId)}
-                      onDragOver={(e) => {
-                        e.preventDefault();
-                        setDragOverSlotId(slot.slotId);
-                      }}
-                      onDragLeave={() => setDragOverSlotId(null)}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        setDragOverSlotId(null);
-                        if (dragSlotId && dragSlotId !== slot.slotId) {
-                          dispatch({
-                            type: 'REORDER_SLOTS',
-                            fromSlotId: dragSlotId,
-                            toSlotId: slot.slotId,
-                          });
-                        }
-                        setDragSlotId(null);
-                      }}
                     >
-                      <GripVertical size={13} color="var(--text-muted)" />
-                      <div className="slot-mini-thumb">
-                        {thumb ? <img src={thumb} alt={title} /> : <ImageIcon size={13} />}
-                      </div>
-                      <div style={{ minWidth: 0 }}>
-                        <div className="result-title" style={{ fontSize: 12 }}>
-                          {title}
-                        </div>
-                        <div className="inline-row" style={{ gap: 4, marginTop: 2 }}>
+                      <button
+                        type="button"
+                        className="slot-drag-handle"
+                        aria-label={`Trascina per riordinare ${title}`}
+                        title="Trascina per riordinare"
+                        onClick={(e) => e.stopPropagation()}
+                        onPointerDown={(e) => handleHandlePointerDown(e, slot.slotId, index)}
+                        onPointerMove={handleHandlePointerMove}
+                        onPointerUp={(e) => finishPointerDrag(e, false)}
+                        onPointerCancel={(e) => finishPointerDrag(e, true)}
+                        onLostPointerCapture={() => {
+                          if (activeDragRef.current?.slotId === slot.slotId) {
+                            cancelPointerDrag();
+                          }
+                        }}
+                      >
+                        <GripVertical size={20} />
+                      </button>
+
+                      <button
+                        type="button"
+                        className="slot-mini-thumb"
+                        title={`Cambia locandina di ${title}`}
+                        aria-label={`Cambia locandina di ${title}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openImagePickerForSlot(
+                            slot.slotId,
+                            slot.tmdb ? 'tmdb' : slot.image?.kind === 'remote' ? 'remote' : 'local',
+                          );
+                        }}
+                      >
+                        {thumb ? <img src={thumb} alt={title} /> : <ImageIcon size={20} />}
+                      </button>
+
+                      <div className="slot-item-info">
+                        <div className="slot-item-title">{title}</div>
+                        <div className="inline-row" style={{ gap: 5, marginTop: 4, flexWrap: 'wrap' }}>
                           <span className="stat-sub">#{index + 1}</span>
+                          {slot.tmdb?.releaseYear && (
+                            <span className="stat-sub">{slot.tmdb.releaseYear}</span>
+                          )}
                           {slot.status === 'skipped' && <span className="pill warn">Saltato</span>}
                           {slot.image?.kind === 'local' && <span className="pill info">Locale</span>}
                           {slot.image?.kind === 'remote' && <span className="pill info">URL</span>}
@@ -360,9 +579,11 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
                           )}
                         </div>
                       </div>
-                      <div className="inline-row slot-row-actions" style={{ gap: 2 }}>
+
+                      <div className="slot-row-actions">
                         <button
-                          className="icon-btn"
+                          type="button"
+                          className="slot-action-btn"
                           title="Sposta su"
                           aria-label={`Sposta su ${title}`}
                           disabled={index === 0}
@@ -371,10 +592,11 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
                             dispatch({ type: 'MOVE_SLOT_BY', slotId: slot.slotId, delta: -1 });
                           }}
                         >
-                          <ArrowUp size={13} />
+                          <ArrowUp size={18} />
                         </button>
                         <button
-                          className="icon-btn"
+                          type="button"
+                          className="slot-action-btn"
                           title="Sposta giù"
                           aria-label={`Sposta giù ${title}`}
                           disabled={index === state.project.items.length - 1}
@@ -383,10 +605,11 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
                             dispatch({ type: 'MOVE_SLOT_BY', slotId: slot.slotId, delta: 1 });
                           }}
                         >
-                          <ArrowDown size={13} />
+                          <ArrowDown size={18} />
                         </button>
                         <button
-                          className="icon-btn"
+                          type="button"
+                          className="slot-action-btn"
                           title="Cambia locandina"
                           aria-label={`Cambia locandina ${title}`}
                           onClick={(e) => {
@@ -397,10 +620,11 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
                             );
                           }}
                         >
-                          <ImageIcon size={13} />
+                          <ImageIcon size={18} />
                         </button>
                         <button
-                          className="icon-btn"
+                          type="button"
+                          className="slot-action-btn"
                           title="Duplica slot"
                           aria-label={`Duplica ${title}`}
                           onClick={(e) => {
@@ -408,10 +632,11 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
                             dispatch({ type: 'DUPLICATE_SLOT', slotId: slot.slotId });
                           }}
                         >
-                          <Copy size={13} />
+                          <Copy size={18} />
                         </button>
                         <button
-                          className="icon-btn"
+                          type="button"
+                          className="slot-action-btn danger"
                           title="Rimuovi slot"
                           aria-label={`Rimuovi ${title}`}
                           onClick={(e) => {
@@ -419,7 +644,7 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
                             dispatch({ type: 'REMOVE_SLOT', slotId: slot.slotId });
                           }}
                         >
-                          <Trash2 size={13} />
+                          <Trash2 size={18} />
                         </button>
                       </div>
                     </div>
@@ -429,6 +654,11 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
             )}
           </>
         )}
+
+        {/* TMDB Attribution moved inside Film sidebar to maximize collage height */}
+        <div className="sidebar-attribution">
+          <TmdbAttribution />
+        </div>
       </div>
     </aside>
   );
