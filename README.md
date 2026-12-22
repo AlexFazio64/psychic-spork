@@ -4,10 +4,19 @@ Web app **personale, 100% client-side** per raccogliere liste di film (testo lib
 
 ## Stato del progetto
 
-Fase corrente: **documentazione requisiti e piano di implementazione** (nessun codice applicativo ancora committato).
+Fase corrente: **MVP implementato e verificato** (React 19 + TypeScript + Vite).
 
 - [Requisiti funzionali e non funzionali](docs/requirements.md)
 - [Piano di implementazione e architettura](docs/implementation-plan.md)
+
+## Avvio rapido in locale
+
+```bash
+npm install
+npm run dev      # server di sviluppo
+npm run test     # unit test (Vitest)
+npm run build    # typecheck (tsc --noEmit) + build statica in dist/
+```
 
 ## Decisioni tecniche principali
 
