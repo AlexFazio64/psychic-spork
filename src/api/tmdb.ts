@@ -14,6 +14,8 @@ import { RateLimiter, sleep } from './rateLimiter.ts';
 
 const TMDB_API_BASE = 'https://api.themoviedb.org/3';
 export const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p';
+export const TMDB_API_SETTINGS_URL = 'https://www.themoviedb.org/settings/api';
+export const TMDB_SIGNUP_URL = 'https://www.themoviedb.org/signup';
 
 const limiter = new RateLimiter(3);
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Code2, Grid3X3, Image as ImageIcon, Paintbrush, RotateCcw } from 'lucide-react';
 import { CANVAS_PRESETS } from '../domain/layout.ts';
 import { hasStyleOverride, resolveSlotStyle } from '../domain/styles.ts';
@@ -13,7 +13,13 @@ import {
 } from '../domain/types.ts';
 import { useStudio } from '../state/studioContext.tsx';
 
-type InspectorTab = 'grid' | 'style' | 'css';
+export type InspectorTab = 'grid' | 'style' | 'css';
+
+export interface InspectorJumpRequest {
+  tab: InspectorTab;
+  scope?: 'global' | 'slot';
+  nonce: number;
+}
 
 const POSITIONS = [
   '0% 0%', '50% 0%', '100% 0%',
@@ -29,10 +35,20 @@ const SELECTOR_CHIPS = [
   '.collage-caption',
 ];
 
-export function RightInspector() {
+interface RightInspectorProps {
+  jumpRequest?: InspectorJumpRequest | null;
+}
+
+export function RightInspector({ jumpRequest }: RightInspectorProps) {
   const { state, metrics, selectedSlot, dispatch, openImagePickerForSlot } = useStudio();
   const [tab, setTab] = useState<InspectorTab>('grid');
   const [scope, setScope] = useState<'global' | 'slot'>('global');
+
+  useEffect(() => {
+    if (!jumpRequest) return;
+    setTab(jumpRequest.tab);
+    if (jumpRequest.scope) setScope(jumpRequest.scope);
+  }, [jumpRequest]);
 
   const { grid, globalStyle } = state.project;
   const effectiveScope = scope === 'slot' && selectedSlot ? 'slot' : 'global';
