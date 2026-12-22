@@ -60,13 +60,31 @@ export interface GridConfig {
   slotAspectRatio: string;
 }
 
+export type CaptionPlacement = 'inside' | 'outside';
+export type CaptionEdge = 'bottom' | 'top';
+export type CaptionAlign = 'left' | 'center' | 'right';
+export type CaptionFontFamily = 'sans' | 'serif' | 'display' | 'mono';
+export type CaptionFontWeight = 'normal' | 'semibold' | 'bold';
+export type CaptionBgMode = 'gradient' | 'solid' | 'none';
+
 export interface CaptionStyle {
   enabled: boolean;
-  position: 'bottom' | 'overlay-bottom' | 'top';
   showYear: boolean;
+  placement: CaptionPlacement;
+  edge: CaptionEdge;
+  align: CaptionAlign;
+  fontFamily: CaptionFontFamily;
+  fontWeight: CaptionFontWeight;
+  italic: boolean;
+  uppercase: boolean;
   fontSize: number;
   color: string;
-  background: string;
+  bgMode: CaptionBgMode;
+  bgColor: string;
+  bgOpacity: number;
+  textShadow: boolean;
+  paddingY: number;
+  maxLines: 1 | 2;
 }
 
 export interface GlobalStyle {
@@ -82,7 +100,6 @@ export interface GlobalStyle {
   objectFit: ObjectFitMode;
   objectPosition: string;
   caption: CaptionStyle;
-  customCssEnabled: boolean;
   customCss: string;
 }
 
@@ -254,6 +271,28 @@ export function createUniformRadius(value: number): BorderRadius {
   return { topLeft: value, topRight: value, bottomRight: value, bottomLeft: value };
 }
 
+export function createDefaultCaptionStyle(): CaptionStyle {
+  return {
+    enabled: false,
+    showYear: false,
+    placement: 'inside',
+    edge: 'bottom',
+    align: 'center',
+    fontFamily: 'sans',
+    fontWeight: 'semibold',
+    italic: false,
+    uppercase: false,
+    fontSize: 18,
+    color: '#f5f2eb',
+    bgMode: 'gradient',
+    bgColor: '#0a0a0d',
+    bgOpacity: 0.84,
+    textShadow: true,
+    paddingY: 12,
+    maxLines: 2,
+  };
+}
+
 export function createDefaultGlobalStyle(): GlobalStyle {
   return {
     background: {
@@ -284,15 +323,7 @@ export function createDefaultGlobalStyle(): GlobalStyle {
     opacity: 1,
     objectFit: 'cover',
     objectPosition: '50% 50%',
-    caption: {
-      enabled: false,
-      position: 'overlay-bottom',
-      showYear: true,
-      fontSize: 16,
-      color: '#f2efe9',
-      background: 'rgba(12, 12, 14, 0.78)',
-    },
-    customCssEnabled: true,
+    caption: createDefaultCaptionStyle(),
     customCss: '',
   };
 }

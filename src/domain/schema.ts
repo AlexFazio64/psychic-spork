@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import {
+  createDefaultCaptionStyle,
   createDefaultGlobalStyle,
   createDefaultGrid,
+  type CaptionBgMode,
   type Project,
 } from './types.ts';
 
@@ -39,14 +41,141 @@ const backgroundStyleSchema = z.object({
 const shadowPresetSchema = z.enum(['none', 'soft', 'medium', 'dramatic', 'inset']);
 const objectFitSchema = z.enum(['cover', 'contain', 'fill']);
 
-const captionStyleSchema = z.object({
+function toHexByte(n: number): string {
+  return Math.max(0, Math.min(255, Math.round(n)))
+    .toString(16)
+    .padStart(2, '0');
+}
+
+function parseLegacyCaptionBackground(rawBg: string): {
+  bgMode: CaptionBgMode;
+  bgColor: string;
+  bgOpacity: number;
+} {
+  const trimmed = rawBg.trim().toLowerCase();
+  if (!trimmed || trimmed === 'transparent' || trimmed === 'none') {
+    return { bgMode: 'none', bgColor: '#0a0a0d', bgOpacity: 0 };
+  }
+
+  const rgbaMatch = trimmed.match(
+    /^rgba?\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)(?:\s*,\s*(\d*(?:\.\d+)?))?\s*\)$/,
+  );
+  if (rgbaMatch && rgbaMatch[1] && rgbaMatch[2] && rgbaMatch[3]) {
+    const hex = `#${toHexByte(Number(rgbaMatch[1]))}${toHexByte(Number(rgbaMatch[2]))}${toHexByte(Number(rgbaMatch[3]))}`;
+    const alpha =
+      rgbaMatch[4] !== undefined ? Math.max(0, Math.min(1, Number(rgbaMatch[4]))) : 1;
+    if (alpha === 0) {
+      return { bgMode: 'none', bgColor: hex, bgOpacity: 0 };
+    }
+    return { bgMode: 'solid', bgColor: hex, bgOpacity: alpha };
+  }
+
+  if (/^#[0-9a-f]{3}$/i.test(trimmed)) {
+    const r = trimmed[1]!;
+    const g = trimmed[2]!;
+    const b = trimmed[3]!;
+    return { bgMode: 'solid', bgColor: `#${r}${r}${g}${g}${b}${b}`, bgOpacity: 1 };
+  }
+
+  if (/^#[0-9a-f]{6}$/i.test(trimmed)) {
+    return { bgMode: 'solid', bgColor: trimmed, bgOpacity: 1 };
+  }
+
+  return { bgMode: 'gradient', bgColor: '#0a0a0d', bgOpacity: 0.84 };
+}
+
+const CAPTION_KEYS = [
+  'enabled',
+  'showYear',
+  'placement',
+  'edge',
+  'align',
+  'fontFamily',
+  'fontWeight',
+  'italic',
+  'uppercase',
+  'fontSize',
+  'color',
+  'bgMode',
+  'bgColor',
+  'bgOpacity',
+  'textShadow',
+  'paddingY',
+  'maxLines',
+] as const;
+
+function migrateCaptionInput(input: unknown, partial: boolean): unknown {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    return input;
+  }
+  const src = input as Record<string, unknown>;
+  const out: Record<string, unknown> = partial ? {} : { ...createDefaultCaptionStyle() };
+
+  // Migrazione legacy v1: position -> placement + edge
+  if (typeof src.position === 'string' && src.placement === undefined && src.edge === undefined) {
+    if (src.position === 'overlay-bottom') {
+      out.placement = 'inside';
+      out.edge = 'bottom';
+    } else if (src.position === 'bottom') {
+      out.placement = 'outside';
+      out.edge = 'bottom';
+    } else if (src.position === 'top') {
+      out.placement = 'outside';
+      out.edge = 'top';
+    }
+  }
+
+  // Migrazione legacy v1: background string -> bgMode + bgColor + bgOpacity
+  if (
+    typeof src.background === 'string' &&
+    src.bgMode === undefined &&
+    src.bgColor === undefined &&
+    src.bgOpacity === undefined
+  ) {
+    const parsedBg = parseLegacyCaptionBackground(src.background);
+    out.bgMode = parsedBg.bgMode;
+    out.bgColor = parsedBg.bgColor;
+    out.bgOpacity = parsedBg.bgOpacity;
+  }
+
+  for (const key of CAPTION_KEYS) {
+    if (src[key] !== undefined) {
+      out[key] = src[key];
+    }
+  }
+
+  return out;
+}
+
+const baseCaptionStyleSchema = z.object({
   enabled: z.boolean(),
-  position: z.enum(['bottom', 'overlay-bottom', 'top']),
   showYear: z.boolean(),
-  fontSize: z.number().finite().min(6).max(240),
+  placement: z.enum(['inside', 'outside']),
+  edge: z.enum(['bottom', 'top']),
+  align: z.enum(['left', 'center', 'right']),
+  fontFamily: z.enum(['sans', 'serif', 'display', 'mono']),
+  fontWeight: z.enum(['normal', 'semibold', 'bold']),
+  italic: z.boolean(),
+  uppercase: z.boolean(),
+  fontSize: z.number().finite().min(8).max(240),
   color: z.string().max(120),
-  background: z.string().max(120),
+  bgMode: z.enum(['gradient', 'solid', 'none']),
+  bgColor: z.string().max(120),
+  bgOpacity: z.number().finite().min(0).max(1),
+  textShadow: z.boolean(),
+  paddingY: z.number().finite().min(0).max(120),
+  maxLines: z.union([z.literal(1), z.literal(2)]),
 });
+
+const captionStyleSchema = z.preprocess(
+  (val) => migrateCaptionInput(val, false),
+  baseCaptionStyleSchema,
+);
+
+const captionStyleOverrideSchema = z.preprocess(
+  (val) => (val === undefined ? undefined : migrateCaptionInput(val, true)),
+  baseCaptionStyleSchema.partial().optional(),
+);
 
 const gridConfigSchema = z.object({
   sizingMode: z.enum(['fixed-canvas', 'fixed-slot', 'auto-fit']),
@@ -73,7 +202,6 @@ const globalStyleSchema = z.object({
   objectFit: objectFitSchema,
   objectPosition: z.string().max(64),
   caption: captionStyleSchema,
-  customCssEnabled: z.boolean(),
   customCss: z.string().max(50_000),
 });
 
@@ -94,7 +222,7 @@ const slotStyleOverrideSchema = z.object({
   objectPosition: z.string().max(64).optional(),
   zoom: z.number().finite().min(0.2).max(5).optional(),
   rotation: z.number().finite().min(-180).max(180).optional(),
-  caption: captionStyleSchema.partial().optional(),
+  caption: captionStyleOverrideSchema,
   captionText: z.string().max(240).optional(),
 });
 

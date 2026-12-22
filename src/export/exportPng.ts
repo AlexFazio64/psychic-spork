@@ -47,11 +47,10 @@ export async function exportCollageAsPng(options: {
 
     return { blob, engineUsed: 'dom' };
   } catch (err) {
-    // Fallback automatico al Canvas 2D se non c'è CSS custom attivo
+    // Fallback automatico al Canvas 2D se non c'è CSS custom
     const hasCustomCss =
-      options.project.globalStyle.customCssEnabled &&
-      (options.project.globalStyle.customCss.trim().length > 0 ||
-        options.project.items.some((i) => i.customCss.trim().length > 0));
+      options.project.globalStyle.customCss.trim().length > 0 ||
+      options.project.items.some((i) => i.customCss.trim().length > 0);
 
     if (!hasCustomCss) {
       const blob = await renderCollageCanvas2D(

@@ -279,13 +279,14 @@ export function CollageViewport({
     }
 
     if (pointersRef.current.size === 1) {
-      const slotEl = target?.closest('[data-slot-id]') as HTMLElement | null;
+      const slotEl = target?.closest('[data-slot-id], [data-slot-cell]') as HTMLElement | null;
       panStartRef.current = {
         pointerId: e.pointerId,
         startClient: { x: e.clientX, y: e.clientY },
         startPan: panRef.current,
         moved: false,
-        targetSlotId: slotEl?.getAttribute('data-slot-id') ?? null,
+        targetSlotId:
+          slotEl?.getAttribute('data-slot-id') ?? slotEl?.getAttribute('data-slot-cell') ?? null,
       };
       pinchStartRef.current = null;
     }
