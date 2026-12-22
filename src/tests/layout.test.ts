@@ -56,4 +56,56 @@ describe('layout domain', () => {
     expect(metrics.overflowItems).toBe(2);
     expect(metrics.emptySlots).toBe(0);
   });
+
+  it('keeps poster slotWidth and slotHeight invariant when caption size or inside/outside placement changes', () => {
+    const grid = createDefaultGrid(); // auto-fit
+    const baseStyle = createDefaultGlobalStyle();
+    const baseMetrics = computeGridMetrics(grid, baseStyle, 4);
+
+    const insideLargeStyle = {
+      ...baseStyle,
+      caption: {
+        ...baseStyle.caption,
+        enabled: true,
+        placement: 'inside' as const,
+        fontSize: 44,
+      },
+    };
+    const insideMetrics = computeGridMetrics(grid, insideLargeStyle, 4);
+    expect(insideMetrics.slotWidth).toBe(baseMetrics.slotWidth);
+    expect(insideMetrics.slotHeight).toBe(baseMetrics.slotHeight);
+    expect(insideMetrics.rowHeight).toBe(baseMetrics.slotHeight);
+    expect(insideMetrics.canvasHeight).toBe(baseMetrics.canvasHeight);
+
+    const outsideSmallStyle = {
+      ...baseStyle,
+      caption: {
+        ...baseStyle.caption,
+        enabled: true,
+        placement: 'outside' as const,
+        edge: 'bottom' as const,
+        fontSize: 14,
+      },
+    };
+    const outsideLargeStyle = {
+      ...baseStyle,
+      caption: {
+        ...baseStyle.caption,
+        enabled: true,
+        placement: 'outside' as const,
+        edge: 'bottom' as const,
+        fontSize: 42,
+      },
+    };
+    const outSmall = computeGridMetrics(grid, outsideSmallStyle, 4);
+    const outLarge = computeGridMetrics(grid, outsideLargeStyle, 4);
+
+    expect(outSmall.slotWidth).toBe(baseMetrics.slotWidth);
+    expect(outSmall.slotHeight).toBe(baseMetrics.slotHeight);
+    expect(outLarge.slotWidth).toBe(baseMetrics.slotWidth);
+    expect(outLarge.slotHeight).toBe(baseMetrics.slotHeight);
+    expect(outLarge.extraBottom).toBeGreaterThan(outSmall.extraBottom);
+    expect(outLarge.rowHeight).toBe(outLarge.slotHeight + outLarge.extraBottom);
+    expect(outLarge.canvasHeight).toBeGreaterThan(outSmall.canvasHeight);
+  });
 });

@@ -5,6 +5,11 @@ import type { GridMetrics } from '../domain/layout.ts';
 import {
   backgroundToCss,
   buildScopedCss,
+  captionBackgroundToCss,
+  captionFontFamilyToCss,
+  captionFontWeightToCss,
+  captionTextShadowToCss,
+  formatCaptionLabel,
   radiusToCss,
   resolveSlotStyle,
   shadowToCss,
@@ -88,14 +93,8 @@ export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererP
           scopeSelector,
           project.globalStyle.customCss,
           project.items.map((item) => ({ slotId: item.slotId, css: item.customCss })),
-          project.globalStyle.customCssEnabled,
         ),
-      [
-        scopeSelector,
-        project.globalStyle.customCss,
-        project.globalStyle.customCssEnabled,
-        project.items,
-      ],
+      [scopeSelector, project.globalStyle.customCss, project.items],
     );
 
     const visibleItems = project.items.slice(0, metrics.totalSlots);
@@ -119,7 +118,7 @@ export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererP
             className="collage-grid"
             style={{
               gridTemplateColumns: `repeat(${metrics.cols}, ${metrics.slotWidth}px)`,
-              gridTemplateRows: `repeat(${metrics.rows}, ${metrics.slotHeight}px)`,
+              gridTemplateRows: `repeat(${metrics.rows}, ${metrics.rowHeight}px)`,
               columnGap: `${project.globalStyle.gapX}px`,
               rowGap: `${project.globalStyle.gapY}px`,
               justifyContent: 'center',
@@ -131,8 +130,12 @@ export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererP
                 return (
                   <div
                     key={item.slotId}
-                    className="collage-slot"
-                    data-slot-id={item.slotId}
+                    className="collage-cell"
+                    data-slot-cell={item.slotId}
+                    style={{
+                      width: `${metrics.slotWidth}px`,
+                      height: `${metrics.rowHeight}px`,
+                    }}
                     aria-hidden="true"
                   />
                 );
@@ -141,138 +144,178 @@ export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererP
               const resolved = resolveSlotStyle(project.globalStyle, item.styleOverride);
               const imgSrc = getPreviewImageSrc(item, settings, localAssetUrls, overrideUrls);
               const borderWidth = resolved.border.style === 'none' ? 0 : resolved.border.width;
-              const captionText =
+              const rawCaptionBase =
                 resolved.captionText?.trim() ||
                 item.tmdb?.title ||
                 item.rawQuery ||
                 item.image?.localFileName ||
                 '';
-              const yearSuffix =
-                resolved.caption.showYear && item.tmdb?.releaseYear
-                  ? ` (${item.tmdb.releaseYear})`
-                  : '';
+              const { title: captionTitle, yearSuffix } = formatCaptionLabel(
+                rawCaptionBase,
+                item.tmdb?.releaseYear,
+                resolved.caption.showYear,
+              );
+              const cap = resolved.caption;
+              const showCaption = cap.enabled && captionTitle.length > 0;
 
               const isSelected = interactive && selectedSlotId === item.slotId;
               const isDragOver = interactive && dragOverSlotId === item.slotId;
 
+              const padX = Math.max(8, Math.round(cap.fontSize * 0.6));
+              const innerFadePad =
+                cap.placement === 'inside' && cap.bgMode === 'gradient'
+                  ? Math.round(cap.paddingY * 1.85 + cap.fontSize * 0.55)
+                  : cap.paddingY;
+
+              const insidePadding =
+                cap.edge === 'top'
+                  ? `${cap.paddingY}px ${padX}px ${innerFadePad}px`
+                  : `${innerFadePad}px ${padX}px ${cap.paddingY}px`;
+
+              const outsidePadding = `${Math.max(3, Math.round(cap.paddingY * 0.55))}px ${Math.max(6, Math.round(cap.fontSize * 0.4))}px`;
+
+              const renderCaption = (mode: 'inside' | 'outside') => (
+                <div
+                  className={`collage-caption is-${mode} edge-${cap.edge}`}
+                  style={{
+                    fontFamily: captionFontFamilyToCss(cap.fontFamily),
+                    fontWeight: captionFontWeightToCss(cap.fontWeight),
+                    fontStyle: cap.italic ? 'italic' : 'normal',
+                    textTransform: cap.uppercase ? 'uppercase' : 'none',
+                    letterSpacing: cap.uppercase
+                      ? '0.06em'
+                      : cap.fontFamily === 'display'
+                        ? '0.02em'
+                        : 'normal',
+                    textAlign: cap.align,
+                    fontSize: `${cap.fontSize}px`,
+                    color: cap.color,
+                    background: captionBackgroundToCss(cap),
+                    textShadow: captionTextShadowToCss(cap.textShadow),
+                    padding: mode === 'inside' ? insidePadding : outsidePadding,
+                    borderRadius: mode === 'outside' && cap.bgMode !== 'none' ? '6px' : undefined,
+                  }}
+                >
+                  <div
+                    className={`collage-caption-text ${cap.maxLines === 1 ? 'clamp-1' : 'clamp-2'}`}
+                  >
+                    {captionTitle}
+                    {yearSuffix && <span className="collage-caption-year">{yearSuffix}</span>}
+                  </div>
+                </div>
+              );
+
               return (
                 <div
                   key={item.slotId}
-                  data-slot-id={item.slotId}
-                  className={[
-                    'collage-slot',
-                    interactive ? 'interactive' : '',
-                    isSelected ? 'selected' : '',
-                    isDragOver ? 'drag-over' : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' ')}
-                  draggable={interactive && enableNativeDrag}
-                  onClick={interactive && enableNativeDrag ? () => onSelectSlot?.(item.slotId) : undefined}
-                  onDoubleClick={interactive ? () => onDoubleClickSlot?.(item.slotId) : undefined}
-                  onDragStart={
-                    interactive && enableNativeDrag
-                      ? (e) => onDragStartSlot?.(item.slotId, e)
-                      : undefined
-                  }
-                  onDragOver={
-                    interactive && enableNativeDrag
-                      ? (e) => onDragOverSlot?.(item.slotId, e)
-                      : undefined
-                  }
-                  onDrop={
-                    interactive && enableNativeDrag
-                      ? (e) => onDropSlot?.(item.slotId, e)
-                      : undefined
-                  }
-                  onDragLeave={
-                    interactive && enableNativeDrag ? () => onDragLeaveSlot?.() : undefined
-                  }
+                  className="collage-cell"
+                  data-slot-cell={item.slotId}
                   style={{
-                    background: backgroundToCss(resolved.slotBackground),
-                    padding: spacingToCss(resolved.slotPadding),
-                    border:
-                      borderWidth > 0
-                        ? `${borderWidth}px ${resolved.border.style} ${resolved.border.color}`
-                        : 'none',
-                    borderRadius: radiusToCss(resolved.border.radius),
-                    boxShadow: shadowToCss(resolved.shadow),
-                    opacity: resolved.opacity,
+                    width: `${metrics.slotWidth}px`,
+                    height: `${metrics.rowHeight}px`,
                     transform: resolved.rotation !== 0 ? `rotate(${resolved.rotation}deg)` : undefined,
                   }}
+                  onClick={
+                    interactive && enableNativeDrag ? () => onSelectSlot?.(item.slotId) : undefined
+                  }
+                  onDoubleClick={interactive ? () => onDoubleClickSlot?.(item.slotId) : undefined}
                 >
-                  {resolved.caption.enabled && resolved.caption.position === 'top' && captionText && (
+                  {metrics.extraTop > 0 && (
                     <div
-                      className="collage-caption"
-                      style={{
-                        fontSize: `${resolved.caption.fontSize}px`,
-                        color: resolved.caption.color,
-                        background: resolved.caption.background,
-                      }}
+                      className="collage-outside-band is-top"
+                      style={{ height: `${metrics.extraTop}px` }}
                     >
-                      {captionText}
-                      {yearSuffix}
+                      {showCaption &&
+                        cap.placement === 'outside' &&
+                        cap.edge === 'top' &&
+                        renderCaption('outside')}
                     </div>
                   )}
 
-                  <div className="collage-img-wrap">
-                    {imgSrc ? (
-                      <img
-                        className="collage-img"
-                        src={imgSrc}
-                        alt={captionText || 'Locandina film'}
-                        crossOrigin={item.image?.kind === 'local' ? undefined : 'anonymous'}
-                        style={{
-                          objectFit: resolved.objectFit,
-                          objectPosition: resolved.objectPosition,
-                          transform: resolved.zoom !== 1 ? `scale(${resolved.zoom})` : undefined,
-                        }}
-                      />
-                    ) : (
-                      <div className="collage-placeholder">
-                        {item.status === 'skipped' ? (
-                          <SkipForward size={Math.max(24, Math.min(48, metrics.slotWidth * 0.14))} />
-                        ) : (
-                          <Film size={Math.max(24, Math.min(48, metrics.slotWidth * 0.14))} />
-                        )}
-                        <span style={{ fontSize: `${Math.max(12, Math.min(26, metrics.slotWidth * 0.055))}px` }}>
-                          {item.rawQuery || (item.status === 'skipped' ? 'Saltato' : 'Slot vuoto')}
-                        </span>
-                      </div>
-                    )}
-
-                    {resolved.caption.enabled &&
-                      resolved.caption.position === 'overlay-bottom' &&
-                      captionText && (
-                        <div
-                          className="collage-caption overlay-bottom"
+                  <div
+                    data-slot-id={item.slotId}
+                    className={[
+                      'collage-slot',
+                      interactive ? 'interactive' : '',
+                      isSelected ? 'selected' : '',
+                      isDragOver ? 'drag-over' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                    draggable={interactive && enableNativeDrag}
+                    onDragStart={
+                      interactive && enableNativeDrag
+                        ? (e) => onDragStartSlot?.(item.slotId, e)
+                        : undefined
+                    }
+                    onDragOver={
+                      interactive && enableNativeDrag
+                        ? (e) => onDragOverSlot?.(item.slotId, e)
+                        : undefined
+                    }
+                    onDrop={
+                      interactive && enableNativeDrag
+                        ? (e) => onDropSlot?.(item.slotId, e)
+                        : undefined
+                    }
+                    onDragLeave={
+                      interactive && enableNativeDrag ? () => onDragLeaveSlot?.() : undefined
+                    }
+                    style={{
+                      width: '100%',
+                      height: `${metrics.slotHeight}px`,
+                      background: backgroundToCss(resolved.slotBackground),
+                      padding: spacingToCss(resolved.slotPadding),
+                      border:
+                        borderWidth > 0
+                          ? `${borderWidth}px ${resolved.border.style} ${resolved.border.color}`
+                          : 'none',
+                      borderRadius: radiusToCss(resolved.border.radius),
+                      boxShadow: shadowToCss(resolved.shadow),
+                      opacity: resolved.opacity,
+                    }}
+                  >
+                    <div className="collage-img-wrap">
+                      {imgSrc ? (
+                        <img
+                          className="collage-img"
+                          src={imgSrc}
+                          alt={captionTitle || 'Locandina film'}
+                          crossOrigin={item.image?.kind === 'local' ? undefined : 'anonymous'}
                           style={{
-                            fontSize: `${resolved.caption.fontSize}px`,
-                            color: resolved.caption.color,
-                            background: resolved.caption.background,
+                            objectFit: resolved.objectFit,
+                            objectPosition: resolved.objectPosition,
+                            transform: resolved.zoom !== 1 ? `scale(${resolved.zoom})` : undefined,
                           }}
-                        >
-                          {captionText}
-                          {yearSuffix}
+                        />
+                      ) : (
+                        <div className="collage-placeholder">
+                          {item.status === 'skipped' ? (
+                            <SkipForward size={Math.max(24, Math.min(48, metrics.slotWidth * 0.14))} />
+                          ) : (
+                            <Film size={Math.max(24, Math.min(48, metrics.slotWidth * 0.14))} />
+                          )}
+                          <span style={{ fontSize: `${Math.max(12, Math.min(26, metrics.slotWidth * 0.055))}px` }}>
+                            {item.rawQuery || (item.status === 'skipped' ? 'Saltato' : 'Slot vuoto')}
+                          </span>
                         </div>
                       )}
+                    </div>
+
+                    {showCaption && cap.placement === 'inside' && renderCaption('inside')}
                   </div>
 
-                  {resolved.caption.enabled &&
-                    resolved.caption.position === 'bottom' &&
-                    captionText && (
-                      <div
-                        className="collage-caption"
-                        style={{
-                          fontSize: `${resolved.caption.fontSize}px`,
-                          color: resolved.caption.color,
-                          background: resolved.caption.background,
-                        }}
-                      >
-                        {captionText}
-                        {yearSuffix}
-                      </div>
-                    )}
+                  {metrics.extraBottom > 0 && (
+                    <div
+                      className="collage-outside-band is-bottom"
+                      style={{ height: `${metrics.extraBottom}px` }}
+                    >
+                      {showCaption &&
+                        cap.placement === 'outside' &&
+                        cap.edge === 'bottom' &&
+                        renderCaption('outside')}
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -281,14 +324,27 @@ export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererP
               Array.from({ length: emptyCellsCount }).map((_, idx) => (
                 <div
                   key={`empty_${idx}`}
-                  className="collage-slot"
+                  className="collage-cell"
                   aria-hidden="true"
                   style={{
-                    border: '1px dashed rgba(255,255,255,0.09)',
-                    borderRadius: radiusToCss(project.globalStyle.border.radius),
-                    background: 'rgba(255,255,255,0.015)',
+                    width: `${metrics.slotWidth}px`,
+                    height: `${metrics.rowHeight}px`,
                   }}
-                />
+                >
+                  {metrics.extraTop > 0 && (
+                    <div style={{ height: `${metrics.extraTop}px`, flexShrink: 0 }} />
+                  )}
+                  <div
+                    className="collage-slot"
+                    style={{
+                      width: '100%',
+                      height: `${metrics.slotHeight}px`,
+                      border: '1px dashed rgba(255,255,255,0.09)',
+                      borderRadius: radiusToCss(project.globalStyle.border.radius),
+                      background: 'rgba(255,255,255,0.015)',
+                    }}
+                  />
+                </div>
               ))}
           </div>
         </div>

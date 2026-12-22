@@ -3,6 +3,8 @@ import type {
   BorderRadius,
   BorderStyle,
   BoxSpacing,
+  CaptionFontFamily,
+  CaptionFontWeight,
   CaptionStyle,
   GlobalStyle,
   ObjectFitMode,
@@ -98,6 +100,92 @@ export function shadowToCss(preset: ShadowPreset): string {
   }
 }
 
+export function hexToRgba(hex: string, alpha: number): string {
+  const safeAlpha = Math.max(0, Math.min(1, Math.round(alpha * 1000) / 1000));
+  const clean = hex.trim().replace(/^#/, '');
+  if (/^[0-9a-f]{3}$/i.test(clean)) {
+    const r = parseInt(clean[0]! + clean[0]!, 16);
+    const g = parseInt(clean[1]! + clean[1]!, 16);
+    const b = parseInt(clean[2]! + clean[2]!, 16);
+    return `rgba(${r}, ${g}, ${b}, ${safeAlpha})`;
+  }
+  if (/^[0-9a-f]{6}$/i.test(clean)) {
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${safeAlpha})`;
+  }
+  return `rgba(10, 10, 13, ${safeAlpha})`;
+}
+
+export function captionFontFamilyToCss(family: CaptionFontFamily): string {
+  switch (family) {
+    case 'serif':
+      return "'Playfair Display', Georgia, 'Times New Roman', serif";
+    case 'display':
+      return "'Oswald', 'Arial Narrow', Impact, sans-serif";
+    case 'mono':
+      return "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace";
+    case 'sans':
+    default:
+      return "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+  }
+}
+
+export function captionFontWeightToCss(weight: CaptionFontWeight): number {
+  switch (weight) {
+    case 'normal':
+      return 400;
+    case 'bold':
+      return 700;
+    case 'semibold':
+    default:
+      return 600;
+  }
+}
+
+export function captionBackgroundToCss(
+  caption: Pick<CaptionStyle, 'bgMode' | 'bgColor' | 'bgOpacity' | 'edge'>,
+): string {
+  if (caption.bgMode === 'none' || caption.bgOpacity <= 0) {
+    return 'transparent';
+  }
+  if (caption.bgMode === 'solid') {
+    return hexToRgba(caption.bgColor, caption.bgOpacity);
+  }
+  const dir = caption.edge === 'top' ? 'to bottom' : 'to top';
+  const strong = hexToRgba(caption.bgColor, caption.bgOpacity);
+  const mid = hexToRgba(caption.bgColor, caption.bgOpacity * 0.56);
+  const clear = hexToRgba(caption.bgColor, 0);
+  return `linear-gradient(${dir}, ${strong} 0%, ${mid} 58%, ${clear} 100%)`;
+}
+
+export function captionTextShadowToCss(enabled: boolean): string {
+  return enabled ? '0 1px 3px rgba(0, 0, 0, 0.85), 0 3px 10px rgba(0, 0, 0, 0.55)' : 'none';
+}
+
+export function computeOutsideCaptionHeight(
+  caption: Pick<CaptionStyle, 'fontSize' | 'maxLines' | 'paddingY'>,
+): number {
+  const lineBlock = Math.ceil(caption.fontSize * 1.3 * caption.maxLines);
+  return Math.max(20, Math.round(lineBlock + caption.paddingY * 2 + 4));
+}
+
+export function formatCaptionLabel(
+  baseText: string,
+  releaseYear: number | null | undefined,
+  showYear: boolean,
+): { title: string; yearSuffix: string } {
+  const title = baseText.trim();
+  if (!title || !showYear || !releaseYear) {
+    return { title, yearSuffix: '' };
+  }
+  if (title.includes(`(${releaseYear})`)) {
+    return { title, yearSuffix: '' };
+  }
+  return { title, yearSuffix: ` (${releaseYear})` };
+}
+
 export function hasStyleOverride(override: SlotStyleOverride): boolean {
   return Object.keys(override).some((key) => {
     const val = override[key as keyof SlotStyleOverride];
@@ -189,10 +277,7 @@ export function buildScopedCss(
   scopeSelector: string,
   globalCustomCss: string,
   slotCssEntries: Array<{ slotId: string; css: string }>,
-  enabled: boolean,
 ): string {
-  if (!enabled) return '';
-
   const chunks: string[] = [];
   const scopedGlobal = scopeCssBlock(globalCustomCss, scopeSelector);
   if (scopedGlobal) chunks.push(scopedGlobal);
@@ -201,12 +286,14 @@ export function buildScopedCss(
     const raw = sanitizeRawCss(entry.css).trim();
     if (!raw) continue;
 
-    const slotScope = `${scopeSelector} [data-slot-id="${entry.slotId.replace(/"/g, '')}"]`;
+    const safeId = entry.slotId.replace(/"/g, '');
     if (raw.includes('{')) {
-      const scoped = scopeCssBlock(raw, slotScope);
+      const cellScope = `${scopeSelector} [data-slot-cell="${safeId}"]`;
+      const scoped = scopeCssBlock(raw, cellScope);
       if (scoped) chunks.push(scoped);
     } else {
-      // Se l'utente scrive solo dichiarazioni (es. "filter: grayscale(1);"), incapsula automaticamente
+      // Se l'utente scrive solo dichiarazioni (es. "filter: grayscale(1);"), applica allo slot poster
+      const slotScope = `${scopeSelector} [data-slot-id="${safeId}"]`;
       chunks.push(`${slotScope} { ${raw} }`);
     }
   }

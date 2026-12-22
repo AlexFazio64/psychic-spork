@@ -388,8 +388,9 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
         state.project.grid,
         state.project.globalStyle,
         state.project.items.length,
+        state.project.items,
       ),
-    [state.project.grid, state.project.globalStyle, state.project.items.length],
+    [state.project.grid, state.project.globalStyle, state.project.items],
   );
 
   const selectedSlot = useMemo(

@@ -1,6 +1,12 @@
 import type { GridMetrics } from '../domain/layout.ts';
-import { resolveSlotStyle } from '../domain/styles.ts';
-import type { BackgroundStyle, Project } from '../domain/types.ts';
+import {
+  captionFontFamilyToCss,
+  captionFontWeightToCss,
+  formatCaptionLabel,
+  hexToRgba,
+  resolveSlotStyle,
+} from '../domain/styles.ts';
+import type { BackgroundStyle, CaptionStyle, Project } from '../domain/types.ts';
 
 function fillBackground(
   ctx: CanvasRenderingContext2D,
@@ -100,6 +106,137 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
+function wrapCaptionLines(
+  ctx: CanvasRenderingContext2D,
+  fullText: string,
+  maxWidth: number,
+  maxLines: 1 | 2,
+): string[] {
+  if (maxLines === 1 || ctx.measureText(fullText).width <= maxWidth) {
+    if (ctx.measureText(fullText).width <= maxWidth) return [fullText];
+    let cut = fullText;
+    while (cut.length > 1 && ctx.measureText(`${cut}…`).width > maxWidth) {
+      cut = cut.slice(0, -1);
+    }
+    return [`${cut.trimEnd()}…`];
+  }
+
+  const words = fullText.split(/\s+/).filter(Boolean);
+  let line1 = '';
+  let idx = 0;
+  while (idx < words.length) {
+    const next = line1 ? `${line1} ${words[idx]}` : words[idx]!;
+    if (line1 && ctx.measureText(next).width > maxWidth) break;
+    line1 = next;
+    idx++;
+  }
+  if (idx >= words.length) return [line1];
+
+  let line2 = words.slice(idx).join(' ');
+  if (ctx.measureText(line2).width > maxWidth) {
+    while (line2.length > 1 && ctx.measureText(`${line2}…`).width > maxWidth) {
+      line2 = line2.slice(0, -1);
+    }
+    line2 = `${line2.trimEnd()}…`;
+  }
+  return [line1, line2];
+}
+
+function drawCanvasCaption(
+  ctx: CanvasRenderingContext2D,
+  cap: CaptionStyle,
+  rawText: string,
+  boxX: number,
+  boxY: number,
+  boxW: number,
+  boxH: number,
+  mode: 'inside' | 'outside',
+) {
+  const display = cap.uppercase ? rawText.toUpperCase() : rawText;
+  const weight = captionFontWeightToCss(cap.fontWeight);
+  const family = captionFontFamilyToCss(cap.fontFamily);
+  const italic = cap.italic ? 'italic ' : '';
+
+  ctx.save();
+  ctx.font = `${italic}${weight} ${cap.fontSize}px ${family}`;
+
+  const padX =
+    mode === 'inside'
+      ? Math.max(8, Math.round(cap.fontSize * 0.6))
+      : Math.max(6, Math.round(cap.fontSize * 0.4));
+  const maxTextW = Math.max(16, boxW - padX * 2);
+  const lines = wrapCaptionLines(ctx, display, maxTextW, cap.maxLines);
+  const lineH = Math.round(cap.fontSize * 1.3);
+  const textBlockH = lines.length * lineH;
+
+  const innerFadePad =
+    mode === 'inside' && cap.bgMode === 'gradient'
+      ? Math.round(cap.paddingY * 1.85 + cap.fontSize * 0.55)
+      : mode === 'inside'
+        ? cap.paddingY
+        : Math.max(3, Math.round(cap.paddingY * 0.55));
+  const outerPad =
+    mode === 'inside' ? cap.paddingY : Math.max(3, Math.round(cap.paddingY * 0.55));
+
+  const bandH =
+    mode === 'inside'
+      ? Math.min(boxH, textBlockH + outerPad + innerFadePad)
+      : Math.min(boxH, textBlockH + outerPad * 2);
+  const bandY =
+    mode === 'inside'
+      ? cap.edge === 'top'
+        ? boxY
+        : boxY + boxH - bandH
+      : cap.edge === 'top'
+        ? boxY + boxH - bandH - 2
+        : boxY + 2;
+
+  if (cap.bgMode !== 'none' && cap.bgOpacity > 0) {
+    if (cap.bgMode === 'solid') {
+      ctx.fillStyle = hexToRgba(cap.bgColor, cap.bgOpacity);
+    } else {
+      const y0 = cap.edge === 'top' ? bandY : bandY + bandH;
+      const y1 = cap.edge === 'top' ? bandY + bandH : bandY;
+      const grad = ctx.createLinearGradient(boxX, y0, boxX, y1);
+      grad.addColorStop(0, hexToRgba(cap.bgColor, cap.bgOpacity));
+      grad.addColorStop(0.58, hexToRgba(cap.bgColor, cap.bgOpacity * 0.56));
+      grad.addColorStop(1, hexToRgba(cap.bgColor, 0));
+      ctx.fillStyle = grad;
+    }
+    if (mode === 'outside') {
+      roundedRectPath(ctx, boxX, bandY, boxW, bandH, 6, 6, 6, 6);
+      ctx.fill();
+    } else {
+      ctx.fillRect(boxX, bandY, boxW, bandH);
+    }
+  }
+
+  ctx.fillStyle = cap.color;
+  ctx.textBaseline = 'top';
+  ctx.textAlign = cap.align;
+  if (cap.textShadow) {
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+    ctx.shadowBlur = 6;
+    ctx.shadowOffsetY = 1.5;
+  }
+
+  const textX =
+    cap.align === 'left'
+      ? boxX + padX
+      : cap.align === 'right'
+        ? boxX + boxW - padX
+        : boxX + boxW / 2;
+  const textStartY =
+    mode === 'inside' && cap.edge === 'bottom'
+      ? bandY + bandH - outerPad - textBlockH
+      : bandY + outerPad;
+
+  for (let l = 0; l < lines.length; l++) {
+    ctx.fillText(lines[l]!, textX, textStartY + l * lineH);
+  }
+  ctx.restore();
+}
+
 /**
  * Fallback Canvas 2D ad alte prestazioni per l'export PNG lossless.
  */
@@ -135,19 +272,34 @@ export async function renderCollageCanvas2D(
     const col = i % metrics.cols;
     const row = Math.floor(i / metrics.cols);
     const sx = padL + col * (metrics.slotWidth + project.globalStyle.gapX);
-    const sy = padT + row * (metrics.slotHeight + project.globalStyle.gapY);
+    const cellY = padT + row * (metrics.rowHeight + project.globalStyle.gapY);
+    const sy = cellY + metrics.extraTop;
     const sw = metrics.slotWidth;
     const sh = metrics.slotHeight;
 
     const resolved = resolveSlotStyle(project.globalStyle, item.styleOverride);
+    const rawCaptionBase =
+      resolved.captionText?.trim() ||
+      item.tmdb?.title ||
+      item.rawQuery ||
+      item.image?.localFileName ||
+      '';
+    const { title: captionTitle, yearSuffix } = formatCaptionLabel(
+      rawCaptionBase,
+      item.tmdb?.releaseYear,
+      resolved.caption.showYear,
+    );
+    const fullCaptionText = `${captionTitle}${yearSuffix}`;
 
     ctx.save();
     ctx.globalAlpha = resolved.opacity;
 
     if (resolved.rotation !== 0) {
-      ctx.translate(sx + sw / 2, sy + sh / 2);
+      const cx = sx + sw / 2;
+      const cy = cellY + metrics.rowHeight / 2;
+      ctx.translate(cx, cy);
       ctx.rotate((resolved.rotation * Math.PI) / 180);
-      ctx.translate(-(sx + sw / 2), -(sy + sh / 2));
+      ctx.translate(-cx, -cy);
     }
 
     roundedRectPath(
@@ -200,29 +352,8 @@ export async function renderCollageCanvas2D(
       }
     }
 
-    if (resolved.caption.enabled) {
-      const label =
-        resolved.captionText?.trim() ||
-        item.tmdb?.title ||
-        item.rawQuery ||
-        item.image?.localFileName ||
-        '';
-      if (label) {
-        const yearSuffix =
-          resolved.caption.showYear && item.tmdb?.releaseYear
-            ? ` (${item.tmdb.releaseYear})`
-            : '';
-        const text = `${label}${yearSuffix}`;
-        const barH = Math.round(resolved.caption.fontSize * 2.1);
-        const barY = resolved.caption.position === 'top' ? sy : sy + sh - barH;
-        ctx.fillStyle = resolved.caption.background;
-        ctx.fillRect(sx, barY, sw, barH);
-        ctx.fillStyle = resolved.caption.color;
-        ctx.font = `600 ${resolved.caption.fontSize}px Inter, system-ui, sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(text, sx + sw / 2, barY + barH / 2, sw - 16);
-      }
+    if (resolved.caption.enabled && resolved.caption.placement === 'inside' && captionTitle) {
+      drawCanvasCaption(ctx, resolved.caption, fullCaptionText, sx, sy, sw, sh, 'inside');
     }
 
     ctx.restore();
@@ -245,6 +376,32 @@ export async function renderCollageCanvas2D(
       else if (resolved.border.style === 'dotted') ctx.setLineDash([3, 6]);
       else ctx.setLineDash([]);
       ctx.stroke();
+    }
+
+    if (resolved.caption.enabled && resolved.caption.placement === 'outside' && captionTitle) {
+      if (resolved.caption.edge === 'top' && metrics.extraTop > 0) {
+        drawCanvasCaption(
+          ctx,
+          resolved.caption,
+          fullCaptionText,
+          sx,
+          cellY,
+          sw,
+          metrics.extraTop,
+          'outside',
+        );
+      } else if (resolved.caption.edge === 'bottom' && metrics.extraBottom > 0) {
+        drawCanvasCaption(
+          ctx,
+          resolved.caption,
+          fullCaptionText,
+          sx,
+          sy + sh,
+          sw,
+          metrics.extraBottom,
+          'outside',
+        );
+      }
     }
 
     ctx.restore();

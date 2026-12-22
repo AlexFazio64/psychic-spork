@@ -1,5 +1,15 @@
 import { useEffect, useState } from 'react';
-import { Code2, Grid3X3, Image as ImageIcon, Paintbrush, RotateCcw } from 'lucide-react';
+import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  Code2,
+  Grid3X3,
+  Image as ImageIcon,
+  Italic,
+  Paintbrush,
+  RotateCcw,
+} from 'lucide-react';
 import { CANVAS_PRESETS } from '../domain/layout.ts';
 import { hasStyleOverride, resolveSlotStyle } from '../domain/styles.ts';
 import {
@@ -7,6 +17,9 @@ import {
   createUniformSpacing,
   type BackgroundStyle,
   type BorderLineStyle,
+  type CaptionFontFamily,
+  type CaptionFontWeight,
+  type CaptionStyle,
   type ObjectFitMode,
   type ShadowPreset,
   type SizingMode,
@@ -30,9 +43,11 @@ const POSITIONS = [
 const SELECTOR_CHIPS = [
   '.collage-root',
   '.collage-grid',
+  '.collage-cell',
   '.collage-slot',
   '.collage-img',
   '.collage-caption',
+  '.collage-caption-year',
 ];
 
 interface RightInspectorProps {
@@ -945,89 +960,589 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
                   type="checkbox"
                   checked={activeCaption.enabled}
                   onChange={(e) => {
+                    const patch: Partial<CaptionStyle> = { enabled: e.target.checked };
                     if (effectiveScope === 'slot' && selectedSlot) {
                       dispatch({
                         type: 'UPDATE_SLOT_OVERRIDE',
                         slotId: selectedSlot.slotId,
-                        patch: { caption: { enabled: e.target.checked } },
+                        patch: { caption: patch },
                       });
                     } else {
                       dispatch({
                         type: 'UPDATE_GLOBAL_STYLE',
-                        patch: { caption: { ...globalStyle.caption, enabled: e.target.checked } },
+                        patch: { caption: { ...globalStyle.caption, ...patch } },
                       });
                     }
                   }}
                 />
-                <span>Mostra titolo sotto/sopra la locandina</span>
+                <span>Mostra didascalia copertina</span>
               </label>
 
               {activeCaption.enabled && (
-                <div className="row-2">
-                  <select
-                    className="select"
-                    value={activeCaption.position}
-                    onChange={(e) => {
-                      const position = e.target.value as 'bottom' | 'overlay-bottom' | 'top';
-                      if (effectiveScope === 'slot' && selectedSlot) {
-                        dispatch({
-                          type: 'UPDATE_SLOT_OVERRIDE',
-                          slotId: selectedSlot.slotId,
-                          patch: { caption: { position } },
-                        });
-                      } else {
-                        dispatch({
-                          type: 'UPDATE_GLOBAL_STYLE',
-                          patch: { caption: { ...globalStyle.caption, position } },
-                        });
-                      }
-                    }}
-                  >
-                    <option value="overlay-bottom">Overlay in basso</option>
-                    <option value="bottom">Sotto la locandina</option>
-                    <option value="top">In alto</option>
-                  </select>
-                  <input
-                    className="input"
-                    type="number"
-                    min={10}
-                    max={120}
-                    value={activeCaption.fontSize}
-                    onChange={(e) => {
-                      const fontSize = Math.max(10, Number(e.target.value) || 14);
-                      if (effectiveScope === 'slot' && selectedSlot) {
-                        dispatch({
-                          type: 'UPDATE_SLOT_OVERRIDE',
-                          slotId: selectedSlot.slotId,
-                          patch: { caption: { fontSize } },
-                        });
-                      } else {
-                        dispatch({
-                          type: 'UPDATE_GLOBAL_STYLE',
-                          patch: { caption: { ...globalStyle.caption, fontSize } },
-                        });
-                      }
-                    }}
-                  />
-                </div>
-              )}
+                <>
+                  <label className="check-row">
+                    <input
+                      type="checkbox"
+                      checked={activeCaption.showYear}
+                      onChange={(e) => {
+                        const patch: Partial<CaptionStyle> = { showYear: e.target.checked };
+                        if (effectiveScope === 'slot' && selectedSlot) {
+                          dispatch({
+                            type: 'UPDATE_SLOT_OVERRIDE',
+                            slotId: selectedSlot.slotId,
+                            patch: { caption: patch },
+                          });
+                        } else {
+                          dispatch({
+                            type: 'UPDATE_GLOBAL_STYLE',
+                            patch: { caption: { ...globalStyle.caption, ...patch } },
+                          });
+                        }
+                      }}
+                    />
+                    <span>Aggiungi anno di uscita</span>
+                  </label>
 
-              {effectiveScope === 'slot' && selectedSlot && activeCaption.enabled && (
-                <label className="field">
-                  <span className="field-label">Testo personalizzato slot</span>
-                  <input
-                    className="input"
-                    placeholder="Lascia vuoto per usare il titolo film"
-                    value={selectedSlot.styleOverride.captionText ?? ''}
-                    onChange={(e) =>
-                      dispatch({
-                        type: 'UPDATE_SLOT_OVERRIDE',
-                        slotId: selectedSlot.slotId,
-                        patch: { captionText: e.target.value },
-                      })
-                    }
-                  />
-                </label>
+                  {effectiveScope === 'slot' && selectedSlot && (
+                    <label className="field">
+                      <span className="field-label">Testo personalizzato slot</span>
+                      <input
+                        className="input"
+                        placeholder="Lascia vuoto per usare il titolo film"
+                        value={selectedSlot.styleOverride.captionText ?? ''}
+                        onChange={(e) =>
+                          dispatch({
+                            type: 'UPDATE_SLOT_OVERRIDE',
+                            slotId: selectedSlot.slotId,
+                            patch: { captionText: e.target.value },
+                          })
+                        }
+                      />
+                    </label>
+                  )}
+
+                  <div className="field">
+                    <span className="field-label">Collocazione nello slot</span>
+                    <div className="scope-bar" role="group" aria-label="Collocazione didascalia">
+                      <button
+                        type="button"
+                        className={`scope-btn ${activeCaption.placement === 'inside' ? 'active' : ''}`}
+                        onClick={() => {
+                          const patch: Partial<CaptionStyle> = { placement: 'inside' };
+                          if (effectiveScope === 'slot' && selectedSlot) {
+                            dispatch({
+                              type: 'UPDATE_SLOT_OVERRIDE',
+                              slotId: selectedSlot.slotId,
+                              patch: { caption: patch },
+                            });
+                          } else {
+                            dispatch({
+                              type: 'UPDATE_GLOBAL_STYLE',
+                              patch: { caption: { ...globalStyle.caption, ...patch } },
+                            });
+                          }
+                        }}
+                      >
+                        Interno (sopra poster)
+                      </button>
+                      <button
+                        type="button"
+                        className={`scope-btn ${activeCaption.placement === 'outside' ? 'active' : ''}`}
+                        onClick={() => {
+                          const patch: Partial<CaptionStyle> = { placement: 'outside' };
+                          if (effectiveScope === 'slot' && selectedSlot) {
+                            dispatch({
+                              type: 'UPDATE_SLOT_OVERRIDE',
+                              slotId: selectedSlot.slotId,
+                              patch: { caption: patch },
+                            });
+                          } else {
+                            dispatch({
+                              type: 'UPDATE_GLOBAL_STYLE',
+                              patch: { caption: { ...globalStyle.caption, ...patch } },
+                            });
+                          }
+                        }}
+                      >
+                        Esterno (fuori slot)
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="field">
+                    <span className="field-label">Posizione verticale</span>
+                    <div className="scope-bar" role="group" aria-label="Posizione verticale didascalia">
+                      <button
+                        type="button"
+                        className={`scope-btn ${activeCaption.edge === 'bottom' ? 'active' : ''}`}
+                        onClick={() => {
+                          const patch: Partial<CaptionStyle> = { edge: 'bottom' };
+                          if (effectiveScope === 'slot' && selectedSlot) {
+                            dispatch({
+                              type: 'UPDATE_SLOT_OVERRIDE',
+                              slotId: selectedSlot.slotId,
+                              patch: { caption: patch },
+                            });
+                          } else {
+                            dispatch({
+                              type: 'UPDATE_GLOBAL_STYLE',
+                              patch: { caption: { ...globalStyle.caption, ...patch } },
+                            });
+                          }
+                        }}
+                      >
+                        In basso
+                      </button>
+                      <button
+                        type="button"
+                        className={`scope-btn ${activeCaption.edge === 'top' ? 'active' : ''}`}
+                        onClick={() => {
+                          const patch: Partial<CaptionStyle> = { edge: 'top' };
+                          if (effectiveScope === 'slot' && selectedSlot) {
+                            dispatch({
+                              type: 'UPDATE_SLOT_OVERRIDE',
+                              slotId: selectedSlot.slotId,
+                              patch: { caption: patch },
+                            });
+                          } else {
+                            dispatch({
+                              type: 'UPDATE_GLOBAL_STYLE',
+                              patch: { caption: { ...globalStyle.caption, ...patch } },
+                            });
+                          }
+                        }}
+                      >
+                        In alto
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="row-2">
+                    <label className="field">
+                      <span className="field-label">Font</span>
+                      <select
+                        className="select"
+                        aria-label="Font didascalia"
+                        value={activeCaption.fontFamily}
+                        onChange={(e) => {
+                          const fontFamily = e.target.value as CaptionFontFamily;
+                          if (effectiveScope === 'slot' && selectedSlot) {
+                            dispatch({
+                              type: 'UPDATE_SLOT_OVERRIDE',
+                              slotId: selectedSlot.slotId,
+                              patch: { caption: { fontFamily } },
+                            });
+                          } else {
+                            dispatch({
+                              type: 'UPDATE_GLOBAL_STYLE',
+                              patch: { caption: { ...globalStyle.caption, fontFamily } },
+                            });
+                          }
+                        }}
+                      >
+                        <option value="sans">Sans moderno</option>
+                        <option value="serif">Serif editoriale</option>
+                        <option value="display">Cinema condensato</option>
+                        <option value="mono">Mono archivio</option>
+                      </select>
+                    </label>
+
+                    <label className="field">
+                      <span className="field-label">Peso</span>
+                      <select
+                        className="select"
+                        aria-label="Peso font didascalia"
+                        value={activeCaption.fontWeight}
+                        onChange={(e) => {
+                          const fontWeight = e.target.value as CaptionFontWeight;
+                          if (effectiveScope === 'slot' && selectedSlot) {
+                            dispatch({
+                              type: 'UPDATE_SLOT_OVERRIDE',
+                              slotId: selectedSlot.slotId,
+                              patch: { caption: { fontWeight } },
+                            });
+                          } else {
+                            dispatch({
+                              type: 'UPDATE_GLOBAL_STYLE',
+                              patch: { caption: { ...globalStyle.caption, fontWeight } },
+                            });
+                          }
+                        }}
+                      >
+                        <option value="normal">Regolare</option>
+                        <option value="semibold">Semibold</option>
+                        <option value="bold">Grassetto</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div className="row-2">
+                    <label className="field">
+                      <span className="field-label">Dimensione (px)</span>
+                      <input
+                        className="input"
+                        type="number"
+                        min={10}
+                        max={96}
+                        aria-label="Dimensione font didascalia"
+                        value={activeCaption.fontSize}
+                        onChange={(e) => {
+                          const fontSize = Math.max(10, Math.min(96, Number(e.target.value) || 14));
+                          if (effectiveScope === 'slot' && selectedSlot) {
+                            dispatch({
+                              type: 'UPDATE_SLOT_OVERRIDE',
+                              slotId: selectedSlot.slotId,
+                              patch: { caption: { fontSize } },
+                            });
+                          } else {
+                            dispatch({
+                              type: 'UPDATE_GLOBAL_STYLE',
+                              patch: { caption: { ...globalStyle.caption, fontSize } },
+                            });
+                          }
+                        }}
+                      />
+                    </label>
+
+                    <label className="field">
+                      <span className="field-label">Padding Y (px)</span>
+                      <input
+                        className="input"
+                        type="number"
+                        min={2}
+                        max={64}
+                        aria-label="Spaziatura verticale didascalia"
+                        value={activeCaption.paddingY}
+                        onChange={(e) => {
+                          const paddingY = Math.max(2, Math.min(64, Number(e.target.value) || 8));
+                          if (effectiveScope === 'slot' && selectedSlot) {
+                            dispatch({
+                              type: 'UPDATE_SLOT_OVERRIDE',
+                              slotId: selectedSlot.slotId,
+                              patch: { caption: { paddingY } },
+                            });
+                          } else {
+                            dispatch({
+                              type: 'UPDATE_GLOBAL_STYLE',
+                              patch: { caption: { ...globalStyle.caption, paddingY } },
+                            });
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
+
+                  <div className="field">
+                    <span className="field-label">Allineamento e stile</span>
+                    <div className="caption-toolbar" role="group" aria-label="Formattazione didascalia">
+                      <div className="caption-btn-group">
+                        {(['left', 'center', 'right'] as const).map((al) => {
+                          const Icon =
+                            al === 'left' ? AlignLeft : al === 'right' ? AlignRight : AlignCenter;
+                          const label =
+                            al === 'left'
+                              ? 'Allinea a sinistra'
+                              : al === 'right'
+                                ? 'Allinea a destra'
+                                : 'Allinea al centro';
+                          return (
+                            <button
+                              key={al}
+                              type="button"
+                              className={`fmt-btn ${activeCaption.align === al ? 'active' : ''}`}
+                              aria-label={label}
+                              aria-pressed={activeCaption.align === al}
+                              title={label}
+                              onClick={() => {
+                                if (effectiveScope === 'slot' && selectedSlot) {
+                                  dispatch({
+                                    type: 'UPDATE_SLOT_OVERRIDE',
+                                    slotId: selectedSlot.slotId,
+                                    patch: { caption: { align: al } },
+                                  });
+                                } else {
+                                  dispatch({
+                                    type: 'UPDATE_GLOBAL_STYLE',
+                                    patch: { caption: { ...globalStyle.caption, align: al } },
+                                  });
+                                }
+                              }}
+                            >
+                              <Icon size={14} />
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="caption-btn-group">
+                        <button
+                          type="button"
+                          className={`fmt-btn ${activeCaption.italic ? 'active' : ''}`}
+                          aria-label="Corsivo"
+                          aria-pressed={activeCaption.italic}
+                          title="Corsivo"
+                          onClick={() => {
+                            const italic = !activeCaption.italic;
+                            if (effectiveScope === 'slot' && selectedSlot) {
+                              dispatch({
+                                type: 'UPDATE_SLOT_OVERRIDE',
+                                slotId: selectedSlot.slotId,
+                                patch: { caption: { italic } },
+                              });
+                            } else {
+                              dispatch({
+                                type: 'UPDATE_GLOBAL_STYLE',
+                                patch: { caption: { ...globalStyle.caption, italic } },
+                              });
+                            }
+                          }}
+                        >
+                          <Italic size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className={`fmt-btn ${activeCaption.uppercase ? 'active' : ''}`}
+                          aria-label="Tutto maiuscolo"
+                          aria-pressed={activeCaption.uppercase}
+                          title="Tutto maiuscolo"
+                          onClick={() => {
+                            const uppercase = !activeCaption.uppercase;
+                            if (effectiveScope === 'slot' && selectedSlot) {
+                              dispatch({
+                                type: 'UPDATE_SLOT_OVERRIDE',
+                                slotId: selectedSlot.slotId,
+                                patch: { caption: { uppercase } },
+                              });
+                            } else {
+                              dispatch({
+                                type: 'UPDATE_GLOBAL_STYLE',
+                                patch: { caption: { ...globalStyle.caption, uppercase } },
+                              });
+                            }
+                          }}
+                        >
+                          <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.04em' }}>
+                            AA
+                          </span>
+                        </button>
+                      </div>
+
+                      <div className="caption-btn-group">
+                        {([1, 2] as const).map((lines) => (
+                          <button
+                            key={lines}
+                            type="button"
+                            className={`fmt-btn ${activeCaption.maxLines === lines ? 'active' : ''}`}
+                            aria-label={`Massimo ${lines} ${lines === 1 ? 'riga' : 'righe'}`}
+                            aria-pressed={activeCaption.maxLines === lines}
+                            title={`Massimo ${lines} ${lines === 1 ? 'riga' : 'righe'}`}
+                            onClick={() => {
+                              if (effectiveScope === 'slot' && selectedSlot) {
+                                dispatch({
+                                  type: 'UPDATE_SLOT_OVERRIDE',
+                                  slotId: selectedSlot.slotId,
+                                  patch: { caption: { maxLines: lines } },
+                                });
+                              } else {
+                                dispatch({
+                                  type: 'UPDATE_GLOBAL_STYLE',
+                                  patch: { caption: { ...globalStyle.caption, maxLines: lines } },
+                                });
+                              }
+                            }}
+                          >
+                            <span style={{ fontSize: 11, fontWeight: 600 }}>{lines}R</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="field">
+                    <span className="field-label">
+                      <span>Colore testo</span>
+                      <label className="check-inline">
+                        <input
+                          type="checkbox"
+                          checked={activeCaption.textShadow}
+                          onChange={(e) => {
+                            const textShadow = e.target.checked;
+                            if (effectiveScope === 'slot' && selectedSlot) {
+                              dispatch({
+                                type: 'UPDATE_SLOT_OVERRIDE',
+                                slotId: selectedSlot.slotId,
+                                patch: { caption: { textShadow } },
+                              });
+                            } else {
+                              dispatch({
+                                type: 'UPDATE_GLOBAL_STYLE',
+                                patch: { caption: { ...globalStyle.caption, textShadow } },
+                              });
+                            }
+                          }}
+                        />
+                        <span>Ombra</span>
+                      </label>
+                    </span>
+                    <div className="color-input-wrap">
+                      <input
+                        className="color-swatch"
+                        type="color"
+                        aria-label="Colore testo didascalia"
+                        value={activeCaption.color}
+                        onChange={(e) => {
+                          const color = e.target.value;
+                          if (effectiveScope === 'slot' && selectedSlot) {
+                            dispatch({
+                              type: 'UPDATE_SLOT_OVERRIDE',
+                              slotId: selectedSlot.slotId,
+                              patch: { caption: { color } },
+                            });
+                          } else {
+                            dispatch({
+                              type: 'UPDATE_GLOBAL_STYLE',
+                              patch: { caption: { ...globalStyle.caption, color } },
+                            });
+                          }
+                        }}
+                      />
+                      <input
+                        className="input"
+                        value={activeCaption.color}
+                        onChange={(e) => {
+                          const color = e.target.value;
+                          if (effectiveScope === 'slot' && selectedSlot) {
+                            dispatch({
+                              type: 'UPDATE_SLOT_OVERRIDE',
+                              slotId: selectedSlot.slotId,
+                              patch: { caption: { color } },
+                            });
+                          } else {
+                            dispatch({
+                              type: 'UPDATE_GLOBAL_STYLE',
+                              patch: { caption: { ...globalStyle.caption, color } },
+                            });
+                          }
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="field">
+                    <span className="field-label">Sfondo didascalia</span>
+                    <div className="scope-bar cols-3" role="group" aria-label="Stile sfondo didascalia">
+                      {(
+                        [
+                          { id: 'gradient', label: 'Sfumatura' },
+                          { id: 'solid', label: 'Fascia' },
+                          { id: 'none', label: 'Nessuno' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          className={`scope-btn ${activeCaption.bgMode === opt.id ? 'active' : ''}`}
+                          onClick={() => {
+                            if (effectiveScope === 'slot' && selectedSlot) {
+                              dispatch({
+                                type: 'UPDATE_SLOT_OVERRIDE',
+                                slotId: selectedSlot.slotId,
+                                patch: { caption: { bgMode: opt.id } },
+                              });
+                            } else {
+                              dispatch({
+                                type: 'UPDATE_GLOBAL_STYLE',
+                                patch: { caption: { ...globalStyle.caption, bgMode: opt.id } },
+                              });
+                            }
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {activeCaption.bgMode !== 'none' && (
+                    <div className="row-2" style={{ alignItems: 'end' }}>
+                      <div className="field">
+                        <span className="field-label">Colore sfondo</span>
+                        <div className="color-input-wrap">
+                          <input
+                            className="color-swatch"
+                            type="color"
+                            aria-label="Colore sfondo didascalia"
+                            value={activeCaption.bgColor}
+                            onChange={(e) => {
+                              const bgColor = e.target.value;
+                              if (effectiveScope === 'slot' && selectedSlot) {
+                                dispatch({
+                                  type: 'UPDATE_SLOT_OVERRIDE',
+                                  slotId: selectedSlot.slotId,
+                                  patch: { caption: { bgColor } },
+                                });
+                              } else {
+                                dispatch({
+                                  type: 'UPDATE_GLOBAL_STYLE',
+                                  patch: { caption: { ...globalStyle.caption, bgColor } },
+                                });
+                              }
+                            }}
+                          />
+                          <input
+                            className="input"
+                            value={activeCaption.bgColor}
+                            onChange={(e) => {
+                              const bgColor = e.target.value;
+                              if (effectiveScope === 'slot' && selectedSlot) {
+                                dispatch({
+                                  type: 'UPDATE_SLOT_OVERRIDE',
+                                  slotId: selectedSlot.slotId,
+                                  patch: { caption: { bgColor } },
+                                });
+                              } else {
+                                dispatch({
+                                  type: 'UPDATE_GLOBAL_STYLE',
+                                  patch: { caption: { ...globalStyle.caption, bgColor } },
+                                });
+                              }
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      <label className="field">
+                        <span className="field-label">
+                          <span>Opacità</span>
+                          <span>{Math.round(activeCaption.bgOpacity * 100)}%</span>
+                        </span>
+                        <input
+                          type="range"
+                          min={0.05}
+                          max={1}
+                          step={0.05}
+                          aria-label="Opacità sfondo didascalia"
+                          value={activeCaption.bgOpacity}
+                          onChange={(e) => {
+                            const bgOpacity = Number(e.target.value);
+                            if (effectiveScope === 'slot' && selectedSlot) {
+                              dispatch({
+                                type: 'UPDATE_SLOT_OVERRIDE',
+                                slotId: selectedSlot.slotId,
+                                patch: { caption: { bgOpacity } },
+                              });
+                            } else {
+                              dispatch({
+                                type: 'UPDATE_GLOBAL_STYLE',
+                                patch: { caption: { ...globalStyle.caption, bgOpacity } },
+                              });
+                            }
+                          }}
+                        />
+                      </label>
+                    </div>
+                  )}
+                </>
               )}
             </section>
           </>
@@ -1036,20 +1551,6 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
         {tab === 'css' && (
           <>
             <section className="section">
-              <label className="check-row">
-                <input
-                  type="checkbox"
-                  checked={globalStyle.customCssEnabled}
-                  onChange={(e) =>
-                    dispatch({
-                      type: 'UPDATE_GLOBAL_STYLE',
-                      patch: { customCssEnabled: e.target.checked },
-                    })
-                  }
-                />
-                <span>Abilita CSS custom (globale e slot)</span>
-              </label>
-
               <div className="field">
                 <span className="field-label">Selettori isolati disponibili</span>
                 <div className="filter-chips">
@@ -1075,9 +1576,8 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
 
               <div className="notice info" style={{ fontSize: 11.5 }}>
                 <span>
-                  Tutte le regole sono automaticamente isolate sul container del collage: non possono
-                  alterare la UI dell&apos;editor. Alcune proprietà CSS sperimentali potrebbero variare
-                  nell&apos;export PNG basato su SVG <code>foreignObject</code>.
+                  Lascia vuoto il campo per non applicare regole. Tutte le regole scritte sono
+                  automaticamente isolate sul collage e non alterano la UI dell&apos;editor.
                 </span>
               </div>
             </section>
