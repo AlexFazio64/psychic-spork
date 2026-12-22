@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Database, KeyRound, RefreshCw, Trash2 } from 'lucide-react';
-import { testTmdbConnection } from '../api/tmdb.ts';
+import { CheckCircle2, Database, ExternalLink, KeyRound, RefreshCw, Trash2 } from 'lucide-react';
+import {
+  TMDB_API_SETTINGS_URL,
+  TMDB_SIGNUP_URL,
+  testTmdbConnection,
+} from '../api/tmdb.ts';
 import type { StorageStats, TmdbAuthType } from '../domain/types.ts';
 import { useStudio } from '../state/studioContext.tsx';
 import {
@@ -167,6 +171,43 @@ export function SettingsModal({ open, initialTab = 'api', onClose }: SettingsMod
                   </span>
                 </div>
 
+                <div className="tmdb-shortcut-card">
+                  <div className="tmdb-shortcut-head">
+                    <strong>Ottieni la tua chiave gratuita TMDB</strong>
+                    <span className="pill ok">Gratuita</span>
+                  </div>
+                  <ol className="tmdb-shortcut-steps">
+                    <li>Accedi o crea un account TMDB gratuito.</li>
+                    <li>
+                      Apri <strong>Impostazioni → API</strong> e richiedi una chiave{' '}
+                      <em>Developer</em> (approvazione immediata per uso personale).
+                    </li>
+                    <li>
+                      Copia il <em>Read Access Token (v4)</em> o l&apos;<em>API Key (v3)</em> e
+                      verifica la connessione qui sotto.
+                    </li>
+                  </ol>
+                  <div className="inline-row" style={{ flexWrap: 'wrap' }}>
+                    <a
+                      href={TMDB_API_SETTINGS_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-sm"
+                    >
+                      <ExternalLink size={13} />
+                      <span>Richiedi chiave su TMDB</span>
+                    </a>
+                    <a
+                      href={TMDB_SIGNUP_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-ghost btn-sm"
+                    >
+                      <span>Registrati gratis</span>
+                    </a>
+                  </div>
+                </div>
+
                 <label className="field">
                   <span className="field-label">Tipo credenziale TMDB</span>
                   <select
@@ -176,8 +217,8 @@ export function SettingsModal({ open, initialTab = 'api', onClose }: SettingsMod
                       setDraft({ ...draft, authType: e.target.value as TmdbAuthType })
                     }
                   >
-                    <option value="v4_bearer">Read Access Token (v4 Bearer — consigliato)</option>
-                    <option value="v3_key">API Key (v3 query parameter)</option>
+                    <option value="v4_bearer">Read Access Token v4 (consigliato)</option>
+                    <option value="v3_key">API Key v3 (query param)</option>
                   </select>
                 </label>
 

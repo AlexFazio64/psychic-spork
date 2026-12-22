@@ -4,10 +4,11 @@ Web app **personale, 100% client-side** per raccogliere liste di film (testo lib
 
 ## Stato del progetto
 
-Fase corrente: **MVP implementato e verificato** (React 19 + TypeScript + Vite).
+Fase corrente: **MVP implementato e verificato** (React 19 + TypeScript + Vite), fruibile anche da **mobile** con bottom navigation (`Film` / `Anteprima` / `Editor`), controlli touch e riordino slot con frecce `↑`/`↓`.
 
 - [Requisiti funzionali e non funzionali](docs/requirements.md)
 - [Piano di implementazione e architettura](docs/implementation-plan.md)
+- **Pubblicazione GitHub Pages:** branch `gh-pages` → `https://alexfazio64.github.io/psychic-spork/` *(attivabile in Settings → Pages → Branch: `gh-pages`, folder `/ (root)`)*
 
 ## Avvio rapido in locale
 
@@ -15,8 +16,10 @@ Fase corrente: **MVP implementato e verificato** (React 19 + TypeScript + Vite).
 npm install
 npm run dev      # server di sviluppo
 npm run test     # unit test (Vitest)
-npm run build    # typecheck (tsc --noEmit) + build statica in dist/
+npm run build    # typecheck (tsc --noEmit) + build statica in dist/ (incluso .nojekyll)
 ```
+
+> **Chiave API TMDB:** puoi richiederla gratuitamente su [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api) (link diretto disponibile anche dentro l'app in **Impostazioni → TMDB API** e negli avvisi di ricerca/batch).
 
 ## Decisioni tecniche principali
 

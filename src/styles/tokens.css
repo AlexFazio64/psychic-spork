@@ -40,6 +40,13 @@
 
   --shadow-modal: 0 28px 80px rgba(0, 0, 0, 0.72);
   --shadow-float: 0 10px 30px rgba(0, 0, 0, 0.45);
+  --target-size: 28px;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --target-size: 44px;
+  }
 }
 
 *,
@@ -64,6 +71,23 @@ body,
 
 body {
   accent-color: var(--accent);
+  overflow-wrap: break-word;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p,
+li {
+  text-wrap: pretty;
+}
+
+a,
+code {
+  overflow-wrap: anywhere;
 }
 
 button,
@@ -72,6 +96,10 @@ select,
 textarea {
   font: inherit;
   color: inherit;
+}
+
+a.btn {
+  text-decoration: none;
 }
 
 /* Native accessible scrollbar styling (with legacy fallback) */

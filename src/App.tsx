@@ -1,12 +1,19 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { Layers, LayoutGrid, SlidersHorizontal } from 'lucide-react';
 import { CollageViewport } from './components/CollageViewport.tsx';
 import { ExportModal } from './components/ExportModal.tsx';
 import { ImagePickerModal } from './components/ImagePickerModal.tsx';
 import { LeftSidebar, type SidebarTab } from './components/LeftSidebar.tsx';
-import { RightInspector } from './components/RightInspector.tsx';
+import {
+  RightInspector,
+  type InspectorJumpRequest,
+} from './components/RightInspector.tsx';
 import { SettingsModal } from './components/SettingsModal.tsx';
 import { TopBar } from './components/TopBar.tsx';
+import { getBatchCounts } from './domain/batch.ts';
 import { StudioProvider, useStudio } from './state/studioContext.tsx';
+
+type MobilePane = 'films' | 'preview' | 'editor';
 
 function ToastHost() {
   const { state } = useStudio();
@@ -15,16 +22,7 @@ function ToastHost() {
     <div
       role="status"
       aria-live="polite"
-      style={{
-        position: 'fixed',
-        bottom: 44,
-        left: '50%',
-        transform: 'translateX(-50%)',
-        zIndex: 1000,
-        maxWidth: 'min(520px, calc(100vw - 32px))',
-        boxShadow: 'var(--shadow-float)',
-      }}
-      className={`notice ${state.toast.tone}`}
+      className={`toast-host notice ${state.toast.tone}`}
     >
       <span>{state.toast.message}</span>
     </div>
@@ -32,10 +30,19 @@ function ToastHost() {
 }
 
 function StudioShell() {
+  const { state } = useStudio();
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('search');
+  const [mobilePane, setMobilePane] = useState<MobilePane>('preview');
+  const [inspectorJump, setInspectorJump] = useState<InspectorJumpRequest | null>(null);
   const [effectiveScale, setEffectiveScale] = useState(0.35);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+
+  const batchCounts = useMemo(
+    () => getBatchCounts(state.project.batchQueue),
+    [state.project.batchQueue],
+  );
+  const hasBatchAttention = batchCounts.pending + batchCounts.skipped > 0;
 
   return (
     <div className="studio-shell">
@@ -45,7 +52,7 @@ function StudioShell() {
         onOpenExport={() => setExportOpen(true)}
       />
 
-      <div className="workspace">
+      <div className="workspace" data-mobile-pane={mobilePane}>
         <LeftSidebar
           tab={sidebarTab}
           onTabChange={setSidebarTab}
@@ -54,11 +61,62 @@ function StudioShell() {
 
         <CollageViewport
           onEffectiveScaleChange={setEffectiveScale}
-          onJumpToSearch={() => setSidebarTab('search')}
+          onJumpToSearch={() => {
+            setSidebarTab('search');
+            setMobilePane('films');
+          }}
+          onInspectSelectedSlot={() => {
+            setInspectorJump({ tab: 'style', scope: 'slot', nonce: Date.now() });
+            setMobilePane('editor');
+          }}
         />
 
-        <RightInspector />
+        <RightInspector jumpRequest={inspectorJump} />
       </div>
+
+      <nav className="mobile-bottom-nav" aria-label="Navigazione studio">
+        <button
+          type="button"
+          className={`mobile-nav-btn ${mobilePane === 'films' ? 'active' : ''}`}
+          aria-current={mobilePane === 'films' ? 'page' : undefined}
+          onClick={() => setMobilePane('films')}
+        >
+          <span className="mobile-nav-icon">
+            <Layers size={18} />
+            {state.project.items.length > 0 && (
+              <span className={`mobile-nav-badge ${hasBatchAttention ? 'warn' : ''}`}>
+                {state.project.items.length}
+              </span>
+            )}
+            {state.project.items.length === 0 && hasBatchAttention && (
+              <span className="mobile-nav-badge warn">
+                {batchCounts.pending + batchCounts.skipped}
+              </span>
+            )}
+          </span>
+          <span>Film</span>
+        </button>
+
+        <button
+          type="button"
+          className={`mobile-nav-btn ${mobilePane === 'preview' ? 'active' : ''}`}
+          aria-current={mobilePane === 'preview' ? 'page' : undefined}
+          onClick={() => setMobilePane('preview')}
+        >
+          <LayoutGrid size={18} />
+          <span>Anteprima</span>
+        </button>
+
+        <button
+          type="button"
+          className={`mobile-nav-btn ${mobilePane === 'editor' ? 'active' : ''}`}
+          aria-current={mobilePane === 'editor' ? 'page' : undefined}
+          onClick={() => setMobilePane('editor')}
+        >
+          <SlidersHorizontal size={18} />
+          <span>Editor</span>
+        </button>
+      </nav>
 
       <ImagePickerModal />
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />

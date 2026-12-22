@@ -1,7 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
+  ArrowDown,
+  ArrowUp,
   Copy,
+  ExternalLink,
   GripVertical,
   Image as ImageIcon,
   Layers,
@@ -12,7 +15,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { buildTmdbImageUrl, searchMovies } from '../api/tmdb.ts';
+import { TMDB_API_SETTINGS_URL, buildTmdbImageUrl, searchMovies } from '../api/tmdb.ts';
 import { getBatchCounts } from '../domain/batch.ts';
 import { createEmptySlot, type TmdbSearchCandidate } from '../domain/types.ts';
 import { useStudio } from '../state/studioContext.tsx';
@@ -177,10 +180,21 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
                 <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
                 <div>
                   Nessuna chiave TMDB configurata. Inserisci la tua chiave BYOK per cercare film e
-                  locandine, oppure usa i pulsanti manuali qui sotto.{' '}
-                  <button className="btn btn-sm" style={{ marginTop: 6 }} onClick={onOpenSettings}>
-                    Configura TMDB
-                  </button>
+                  locandine, oppure usa i pulsanti manuali qui sotto.
+                  <div className="inline-row" style={{ flexWrap: 'wrap', marginTop: 6 }}>
+                    <button className="btn btn-sm" onClick={onOpenSettings}>
+                      Configura TMDB
+                    </button>
+                    <a
+                      href={TMDB_API_SETTINGS_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-ghost btn-sm"
+                    >
+                      <ExternalLink size={12} />
+                      <span>Richiedi chiave TMDB</span>
+                    </a>
+                  </div>
                 </div>
               </div>
             )}
@@ -346,10 +360,35 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
                           )}
                         </div>
                       </div>
-                      <div className="inline-row" style={{ gap: 2 }}>
+                      <div className="inline-row slot-row-actions" style={{ gap: 2 }}>
+                        <button
+                          className="icon-btn"
+                          title="Sposta su"
+                          aria-label={`Sposta su ${title}`}
+                          disabled={index === 0}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            dispatch({ type: 'MOVE_SLOT_BY', slotId: slot.slotId, delta: -1 });
+                          }}
+                        >
+                          <ArrowUp size={13} />
+                        </button>
+                        <button
+                          className="icon-btn"
+                          title="Sposta giù"
+                          aria-label={`Sposta giù ${title}`}
+                          disabled={index === state.project.items.length - 1}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            dispatch({ type: 'MOVE_SLOT_BY', slotId: slot.slotId, delta: 1 });
+                          }}
+                        >
+                          <ArrowDown size={13} />
+                        </button>
                         <button
                           className="icon-btn"
                           title="Cambia locandina"
+                          aria-label={`Cambia locandina ${title}`}
                           onClick={(e) => {
                             e.stopPropagation();
                             openImagePickerForSlot(
@@ -363,6 +402,7 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
                         <button
                           className="icon-btn"
                           title="Duplica slot"
+                          aria-label={`Duplica ${title}`}
                           onClick={(e) => {
                             e.stopPropagation();
                             dispatch({ type: 'DUPLICATE_SLOT', slotId: slot.slotId });
@@ -373,6 +413,7 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
                         <button
                           className="icon-btn"
                           title="Rimuovi slot"
+                          aria-label={`Rimuovi ${title}`}
                           onClick={(e) => {
                             e.stopPropagation();
                             dispatch({ type: 'REMOVE_SLOT', slotId: slot.slotId });

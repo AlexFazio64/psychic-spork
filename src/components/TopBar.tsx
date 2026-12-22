@@ -156,6 +156,7 @@ export function TopBar({ effectiveScale, onOpenSettings, onOpenExport }: TopBarP
             <button
               className="icon-btn"
               title="Rinomina progetto"
+              aria-label="Rinomina progetto"
               onClick={() => {
                 setNameDraft(state.project.name);
                 setRenaming(true);
@@ -166,20 +167,23 @@ export function TopBar({ effectiveScale, onOpenSettings, onOpenExport }: TopBarP
             <button
               className="icon-btn"
               title="Nuovo progetto"
+              aria-label="Nuovo progetto"
               onClick={() => createNewProject()}
             >
               <FolderPlus size={14} />
             </button>
             <button
-              className="icon-btn"
+              className="icon-btn hide-xs"
               title="Duplica progetto"
+              aria-label="Duplica progetto"
               onClick={duplicateActiveProject}
             >
               <Copy size={14} />
             </button>
             <button
-              className="icon-btn"
+              className="icon-btn hide-xs"
               title="Elimina progetto corrente"
+              aria-label="Elimina progetto corrente"
               onClick={() => {
                 if (window.confirm(`Eliminare il progetto "${state.project.name}"?`)) {
                   deleteActiveProject();
@@ -197,16 +201,27 @@ export function TopBar({ effectiveScale, onOpenSettings, onOpenExport }: TopBarP
           </span>
 
           <div className="zoom-group" role="group" aria-label="Zoom anteprima">
-            <button className="icon-btn" title="Riduci zoom" onClick={() => stepZoom(-0.1)}>
+            <button
+              className="icon-btn"
+              title="Riduci zoom"
+              aria-label="Riduci zoom"
+              onClick={() => stepZoom(-0.1)}
+            >
               <ZoomOut size={14} />
             </button>
             <span className="zoom-label">{Math.round((state.zoom === 0 ? effectiveScale : state.zoom) * 100)}%</span>
-            <button className="icon-btn" title="Aumenta zoom" onClick={() => stepZoom(0.1)}>
+            <button
+              className="icon-btn"
+              title="Aumenta zoom"
+              aria-label="Aumenta zoom"
+              onClick={() => stepZoom(0.1)}
+            >
               <ZoomIn size={14} />
             </button>
             <button
               className="icon-btn"
               title="Adatta allo schermo"
+              aria-label="Adatta allo schermo"
               onClick={() => dispatch({ type: 'SET_ZOOM', zoom: 0 })}
             >
               <Maximize2 size={13} />
@@ -215,9 +230,14 @@ export function TopBar({ effectiveScale, onOpenSettings, onOpenExport }: TopBarP
         </div>
 
         <div className="topbar-right">
-          <button className="btn" onClick={() => void openJsonDialog()} title="Export / Import JSON">
+          <button
+            className="btn topbar-json-btn"
+            onClick={() => void openJsonDialog()}
+            title="Export / Import JSON"
+            aria-label="Export e Import JSON"
+          >
             <FileJson size={14} />
-            <span>JSON</span>
+            <span className="btn-label-sm">JSON</span>
           </button>
 
           <button
@@ -230,9 +250,9 @@ export function TopBar({ effectiveScale, onOpenSettings, onOpenExport }: TopBarP
             {!hasApiKey && <span className="status-dot" title="Chiave TMDB non ancora inserita" />}
           </button>
 
-          <button className="btn btn-primary" onClick={onOpenExport}>
+          <button className="btn btn-primary" onClick={onOpenExport} aria-label="Esporta PNG">
             <Download size={14} />
-            <span>Esporta PNG</span>
+            <span className="btn-label-export">Esporta PNG</span>
           </button>
         </div>
       </header>

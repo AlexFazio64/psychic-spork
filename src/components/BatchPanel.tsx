@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   Check,
+  ExternalLink,
   Image as ImageIcon,
   ListPlus,
   Search,
   SkipForward,
   Upload,
 } from 'lucide-react';
-import { buildTmdbImageUrl, searchMovies } from '../api/tmdb.ts';
+import { TMDB_API_SETTINGS_URL, buildTmdbImageUrl, searchMovies } from '../api/tmdb.ts';
 import {
   getBatchCounts,
   getNextRowIdByStatus,
@@ -281,10 +282,21 @@ export function BatchPanel({ onOpenSettings }: BatchPanelProps) {
           <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
           <div>
             Per la ricerca automatica su TMDB configura la tua chiave API. Puoi comunque risolvere
-            ogni riga manualmente da file locale o URL.{' '}
-            <button className="btn btn-sm" style={{ marginTop: 6 }} onClick={onOpenSettings}>
-              Apri Impostazioni
-            </button>
+            ogni riga manualmente da file locale o URL.
+            <div className="inline-row" style={{ flexWrap: 'wrap', marginTop: 6 }}>
+              <button className="btn btn-sm" onClick={onOpenSettings}>
+                Apri Impostazioni
+              </button>
+              <a
+                href={TMDB_API_SETTINGS_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-ghost btn-sm"
+              >
+                <ExternalLink size={12} />
+                <span>Richiedi chiave TMDB</span>
+              </a>
+            </div>
           </div>
         </div>
       )}

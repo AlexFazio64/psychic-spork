@@ -65,6 +65,7 @@ type StudioAction =
   | { type: 'REMOVE_SLOT'; slotId: string }
   | { type: 'DUPLICATE_SLOT'; slotId: string }
   | { type: 'REORDER_SLOTS'; fromSlotId: string; toSlotId: string }
+  | { type: 'MOVE_SLOT_BY'; slotId: string; delta: -1 | 1 }
   | { type: 'SWAP_SLOTS'; slotAId: string; slotBId: string }
   | { type: 'ADD_BATCH_ROWS'; rows: BatchRow[] }
   | {
@@ -252,6 +253,20 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
       const [moved] = items.splice(fromIdx, 1);
       if (!moved) return state;
       items.splice(toIdx, 0, moved);
+      return {
+        ...state,
+        project: touch({ ...state.project, items }),
+      };
+    }
+    case 'MOVE_SLOT_BY': {
+      const { slotId, delta } = action;
+      const items = [...state.project.items];
+      const idx = items.findIndex((i) => i.slotId === slotId);
+      const targetIdx = idx + delta;
+      if (idx === -1 || targetIdx < 0 || targetIdx >= items.length) return state;
+      const temp = items[idx]!;
+      items[idx] = items[targetIdx]!;
+      items[targetIdx] = temp;
       return {
         ...state,
         project: touch({ ...state.project, items }),
