@@ -180,9 +180,6 @@ export function formatCaptionLabel(
   if (!title || !showYear || !releaseYear) {
     return { title, yearSuffix: '' };
   }
-  if (title.includes(`(${releaseYear})`)) {
-    return { title, yearSuffix: '' };
-  }
   return { title, yearSuffix: ` (${releaseYear})` };
 }
 

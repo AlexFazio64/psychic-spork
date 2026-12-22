@@ -80,7 +80,7 @@ describe('styles domain', () => {
     });
     expect(formatCaptionLabel('Il Padrino (1972)', 1972, true)).toEqual({
       title: 'Il Padrino (1972)',
-      yearSuffix: '',
+      yearSuffix: ' (1972)',
     });
   });
 
