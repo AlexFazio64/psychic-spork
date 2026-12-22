@@ -6,10 +6,13 @@ import {
   Film,
   FolderPlus,
   Maximize2,
+  Menu,
   Pencil,
+  RotateCcw,
   Settings,
   Trash2,
   Upload,
+  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -21,14 +24,21 @@ import {
   triggerTextDownload,
 } from '../storage/projectIo.ts';
 import { formatBytes } from '../storage/indexedDb.ts';
+import { TmdbAttribution } from './TmdbAttribution.tsx';
 
 interface TopBarProps {
   effectiveScale: number;
   onOpenSettings: () => void;
   onOpenExport: () => void;
+  onToggleFullscreen: () => void;
 }
 
-export function TopBar({ effectiveScale, onOpenSettings, onOpenExport }: TopBarProps) {
+export function TopBar({
+  effectiveScale,
+  onOpenSettings,
+  onOpenExport,
+  onToggleFullscreen,
+}: TopBarProps) {
   const {
     state,
     metrics,
@@ -43,18 +53,40 @@ export function TopBar({ effectiveScale, onOpenSettings, onOpenExport }: TopBarP
 
   const [renaming, setRenaming] = useState(false);
   const [nameDraft, setNameDraft] = useState(state.project.name);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerRenameDraft, setDrawerRenameDraft] = useState(state.project.name);
   const [jsonDialogOpen, setJsonDialogOpen] = useState(false);
   const [embedAssets, setEmbedAssets] = useState(false);
   const [embedEstimate, setEmbedEstimate] = useState<number | null>(null);
   const [importMode, setImportMode] = useState<'new' | 'replace'>('new');
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const jsonDialogRef = useRef<HTMLDialogElement>(null);
+  const drawerRef = useRef<HTMLDialogElement>(null);
 
   const hasApiKey = state.settings.apiKey.trim().length > 0;
 
   const commitRename = () => {
     dispatch({ type: 'RENAME_PROJECT', name: nameDraft });
     setRenaming(false);
+  };
+
+  const openDrawer = () => {
+    setDrawerRenameDraft(state.project.name);
+    setDrawerOpen(true);
+    drawerRef.current?.showModal();
+  };
+
+  const closeDrawer = () => {
+    drawerRef.current?.close();
+    setDrawerOpen(false);
+  };
+
+  const commitDrawerRename = () => {
+    const trimmed = drawerRenameDraft.trim();
+    if (!trimmed) return;
+    dispatch({ type: 'RENAME_PROJECT', name: trimmed });
+    notify('Progetto rinominato.', 'ok');
   };
 
   const openJsonDialog = async () => {
@@ -109,13 +141,49 @@ export function TopBar({ effectiveScale, onOpenSettings, onOpenExport }: TopBarP
 
   const stepZoom = (delta: number) => {
     const current = state.zoom === 0 ? effectiveScale : state.zoom;
-    const next = Math.min(2, Math.max(0.08, Math.round((current + delta) * 100) / 100));
+    const next = Math.min(3, Math.max(0.05, Math.round((current + delta) * 100) / 100));
     dispatch({ type: 'SET_ZOOM', zoom: next });
   };
 
   return (
     <>
       <header className="topbar">
+        {/* Compact single-row mobile header */}
+        <div className="topbar-mobile">
+          <button
+            type="button"
+            className="icon-btn bordered mobile-menu-btn"
+            aria-label="Apri menu progetto"
+            aria-haspopup="dialog"
+            aria-expanded={drawerOpen}
+            onClick={openDrawer}
+          >
+            <Menu size={19} />
+            {!hasApiKey && <span className="status-dot" title="Chiave TMDB non ancora inserita" />}
+          </button>
+
+          <button
+            type="button"
+            className="mobile-project-trigger"
+            onClick={openDrawer}
+            aria-label={`Progetto attivo: ${state.project.name}. Tocca per aprire il menu.`}
+          >
+            <span className="mobile-project-name">{state.project.name}</span>
+            <span className="mobile-project-count">{state.project.items.length}</span>
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-primary mobile-export-btn"
+            onClick={onOpenExport}
+            aria-label="Esporta PNG"
+          >
+            <Download size={15} />
+            <span>Esporta</span>
+          </button>
+        </div>
+
+        {/* Desktop header */}
         <div className="topbar-left">
           <div className="brand">
             <span className="brand-mark" aria-hidden="true">
@@ -173,7 +241,7 @@ export function TopBar({ effectiveScale, onOpenSettings, onOpenExport }: TopBarP
               <FolderPlus size={14} />
             </button>
             <button
-              className="icon-btn hide-xs"
+              className="icon-btn"
               title="Duplica progetto"
               aria-label="Duplica progetto"
               onClick={duplicateActiveProject}
@@ -181,7 +249,7 @@ export function TopBar({ effectiveScale, onOpenSettings, onOpenExport }: TopBarP
               <Copy size={14} />
             </button>
             <button
-              className="icon-btn hide-xs"
+              className="icon-btn"
               title="Elimina progetto corrente"
               aria-label="Elimina progetto corrente"
               onClick={() => {
@@ -220,9 +288,17 @@ export function TopBar({ effectiveScale, onOpenSettings, onOpenExport }: TopBarP
             </button>
             <button
               className="icon-btn"
-              title="Adatta allo schermo"
-              aria-label="Adatta allo schermo"
+              title="Adatta e centra"
+              aria-label="Adatta e centra"
               onClick={() => dispatch({ type: 'SET_ZOOM', zoom: 0 })}
+            >
+              <RotateCcw size={13} />
+            </button>
+            <button
+              className="icon-btn"
+              title="Schermo intero"
+              aria-label="Schermo intero"
+              onClick={onToggleFullscreen}
             >
               <Maximize2 size={13} />
             </button>
@@ -237,7 +313,7 @@ export function TopBar({ effectiveScale, onOpenSettings, onOpenExport }: TopBarP
             aria-label="Export e Import JSON"
           >
             <FileJson size={14} />
-            <span className="btn-label-sm">JSON</span>
+            <span>JSON</span>
           </button>
 
           <button
@@ -252,11 +328,176 @@ export function TopBar({ effectiveScale, onOpenSettings, onOpenExport }: TopBarP
 
           <button className="btn btn-primary" onClick={onOpenExport} aria-label="Esporta PNG">
             <Download size={14} />
-            <span className="btn-label-export">Esporta PNG</span>
+            <span>Esporta PNG</span>
           </button>
         </div>
       </header>
 
+      {/* Mobile Hamburger Navigation Drawer */}
+      <dialog
+        ref={drawerRef}
+        className="drawer-dialog"
+        aria-label="Menu progetto e opzioni"
+        onClose={() => setDrawerOpen(false)}
+        onClick={(e) => {
+          if (e.target === drawerRef.current) closeDrawer();
+        }}
+      >
+        {drawerOpen && (
+          <div className="drawer-sheet">
+            <div className="drawer-header">
+              <div className="inline-row" style={{ gap: 8 }}>
+                <span className="brand-mark" aria-hidden="true">
+                  <Film size={16} />
+                </span>
+                <span style={{ fontWeight: 600, fontSize: 14 }}>Poster Collage Studio</span>
+              </div>
+              <button
+                type="button"
+                className="icon-btn bordered"
+                aria-label="Chiudi menu"
+                autoFocus
+                onClick={closeDrawer}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="drawer-body scroller">
+              <section className="section">
+                <h3 className="section-title">Progetto attivo</h3>
+                <label className="field">
+                  <span className="field-label">Cambia progetto</span>
+                  <select
+                    className="select"
+                    value={state.project.id}
+                    onChange={(e) => {
+                      switchProject(e.target.value);
+                      const target = state.projectsIndex.projects.find((p) => p.id === e.target.value);
+                      if (target) setDrawerRenameDraft(target.name);
+                    }}
+                  >
+                    {state.projectsIndex.projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({p.itemCount})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <div className="field">
+                  <label className="field-label" htmlFor="drawer-rename-input">
+                    Rinomina progetto
+                  </label>
+                  <div className="inline-row">
+                    <input
+                      id="drawer-rename-input"
+                      className="input"
+                      value={drawerRenameDraft}
+                      onChange={(e) => setDrawerRenameDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') commitDrawerRename();
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={commitDrawerRename}
+                      aria-label="Salva nome progetto"
+                    >
+                      <Pencil size={15} />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="drawer-action-grid">
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      createNewProject();
+                      closeDrawer();
+                    }}
+                  >
+                    <FolderPlus size={15} />
+                    <span>Nuovo</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      duplicateActiveProject();
+                      closeDrawer();
+                    }}
+                  >
+                    <Copy size={15} />
+                    <span>Duplica</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-danger drawer-span-2"
+                    onClick={() => {
+                      if (window.confirm(`Eliminare il progetto "${state.project.name}"?`)) {
+                        deleteActiveProject();
+                        closeDrawer();
+                      }
+                    }}
+                  >
+                    <Trash2 size={15} />
+                    <span>Elimina progetto corrente</span>
+                  </button>
+                </div>
+              </section>
+
+              <section className="section">
+                <h3 className="section-title">Strumenti e dati</h3>
+                <button
+                  type="button"
+                  className="btn drawer-list-btn"
+                  onClick={() => {
+                    closeDrawer();
+                    void openJsonDialog();
+                  }}
+                >
+                  <FileJson size={16} />
+                  <span>Esporta / Importa JSON</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="btn drawer-list-btn"
+                  onClick={() => {
+                    closeDrawer();
+                    onOpenSettings();
+                  }}
+                >
+                  <Settings size={16} />
+                  <span style={{ flex: 1, textAlign: 'left' }}>Impostazioni &amp; Cache</span>
+                  {!hasApiKey && <span className="pill warn">Chiave mancante</span>}
+                </button>
+
+                <button
+                  type="button"
+                  className="btn btn-primary drawer-list-btn"
+                  onClick={() => {
+                    closeDrawer();
+                    onOpenExport();
+                  }}
+                >
+                  <Download size={16} />
+                  <span>Esporta PNG lossless</span>
+                </button>
+              </section>
+
+              <div className="drawer-footer">
+                <TmdbAttribution />
+              </div>
+            </div>
+          </div>
+        )}
+      </dialog>
+
+      {/* Export/Import JSON Dialog */}
       <dialog
         ref={jsonDialogRef}
         className="modal-dialog compact"

@@ -10,6 +10,7 @@ import React, {
 } from 'react';
 import { transitionBatchRow } from '../domain/batch.ts';
 import { computeGridMetrics, type GridMetrics } from '../domain/layout.ts';
+import { moveSlotToIndex } from '../domain/reorder.ts';
 import {
   createDefaultGlobalStyle,
   createDefaultProject,
@@ -66,6 +67,7 @@ type StudioAction =
   | { type: 'DUPLICATE_SLOT'; slotId: string }
   | { type: 'REORDER_SLOTS'; fromSlotId: string; toSlotId: string }
   | { type: 'MOVE_SLOT_BY'; slotId: string; delta: -1 | 1 }
+  | { type: 'MOVE_SLOT_TO_INDEX'; fromIndex: number; toIndex: number }
   | { type: 'SWAP_SLOTS'; slotAId: string; slotBId: string }
   | { type: 'ADD_BATCH_ROWS'; rows: BatchRow[] }
   | {
@@ -272,6 +274,18 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
         project: touch({ ...state.project, items }),
       };
     }
+    case 'MOVE_SLOT_TO_INDEX': {
+      const items = moveSlotToIndex(state.project.items, action.fromIndex, action.toIndex);
+      if (
+        items.every((item, idx) => item.slotId === state.project.items[idx]?.slotId)
+      ) {
+        return state;
+      }
+      return {
+        ...state,
+        project: touch({ ...state.project, items }),
+      };
+    }
     case 'SWAP_SLOTS': {
       const { slotAId, slotBId } = action;
       if (slotAId === slotBId) return state;
@@ -347,11 +361,12 @@ const StudioContext = createContext<StudioContextValue | null>(null);
 function initState(): StudioState {
   const settings = loadSettings();
   const { index, activeProject } = bootstrapActiveProject();
+  const isMobile = typeof window !== 'undefined' && window.innerWidth <= 920;
   return {
     settings,
     projectsIndex: index,
     project: activeProject,
-    selectedSlotId: activeProject.items[0]?.slotId ?? null,
+    selectedSlotId: isMobile ? null : (activeProject.items[0]?.slotId ?? null),
     zoom: 0,
     toast: null,
   };
