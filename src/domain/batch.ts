@@ -70,7 +70,7 @@ export function getNextRowIdByStatus(
   for (let offset = 1; offset <= rows.length; offset++) {
     const idx = (startIdx + offset + rows.length) % rows.length;
     const candidate = rows[idx];
-    if (candidate && statuses.includes(candidate.status)) {
+    if (candidate && candidate.id !== currentId && statuses.includes(candidate.status)) {
       return candidate.id;
     }
   }
