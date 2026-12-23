@@ -14,6 +14,7 @@ import {
   getBatchCounts,
   getNextRowIdByStatus,
   parseBatchInput,
+  transitionBatchRow,
 } from '../domain/batch.ts';
 import { createEmptySlot, type BatchRowStatus, type TmdbSearchCandidate } from '../domain/types.ts';
 import { useStudio } from '../state/studioContext.tsx';
@@ -110,15 +111,23 @@ export function BatchPanel({ onOpenSettings }: BatchPanelProps) {
     notify(`Aggiunte ${parsed.length} righe alla coda batch.`, 'ok');
   };
 
-  const advanceAfterAction = (rowId: string) => {
-    const nextPending = getNextRowIdByStatus(rows, rowId, ['pending']);
-    const nextSkipped = getNextRowIdByStatus(rows, rowId, ['skipped']);
+  const advanceAfterAction = (rowId: string, nextStatus: BatchRowStatus) => {
+    const updatedRows = transitionBatchRow(rows, rowId, { status: nextStatus });
+    const nextPending = getNextRowIdByStatus(updatedRows, rowId, ['pending']);
+    const nextSkipped = getNextRowIdByStatus(updatedRows, rowId, ['skipped']);
     setActiveRowId(nextPending ?? nextSkipped ?? null);
   };
 
   const handleConfirmCandidate = (candidate: TmdbSearchCandidate) => {
     if (!activeRow) return;
-    if (existingTmdbIds.has(candidate.id)) {
+    const existingSlot = activeRow.linkedSlotId
+      ? state.project.items.find((i) => i.slotId === activeRow.linkedSlotId)
+      : null;
+
+    const isDuplicateOfOtherSlot = state.project.items.some(
+      (i) => i.tmdb?.id === candidate.id && i.slotId !== existingSlot?.slotId,
+    );
+    if (isDuplicateOfOtherSlot) {
       const proceed = window.confirm(
         `"${candidate.title}" è già nella lista. Vuoi aggiungerlo comunque come duplicato?`,
       );
@@ -127,10 +136,6 @@ export function BatchPanel({ onOpenSettings }: BatchPanelProps) {
 
     const posterUrl = candidate.posterPath
       ? buildTmdbImageUrl(candidate.posterPath, 'original')
-      : null;
-
-    const existingSlot = activeRow.linkedSlotId
-      ? state.project.items.find((i) => i.slotId === activeRow.linkedSlotId)
       : null;
 
     const movieRef = {
@@ -188,7 +193,7 @@ export function BatchPanel({ onOpenSettings }: BatchPanelProps) {
       });
     }
 
-    advanceAfterAction(activeRow.id);
+    advanceAfterAction(activeRow.id, 'confirmed');
   };
 
   const handleSkipRow = () => {
@@ -204,7 +209,7 @@ export function BatchPanel({ onOpenSettings }: BatchPanelProps) {
       rowId: activeRow.id,
       patch: { status: 'skipped', linkedSlotId },
     });
-    advanceAfterAction(activeRow.id);
+    advanceAfterAction(activeRow.id, 'skipped');
   };
 
   const handleManualResolve = (tab: 'local' | 'remote') => {
@@ -225,7 +230,7 @@ export function BatchPanel({ onOpenSettings }: BatchPanelProps) {
       patch: { status: 'manual', linkedSlotId: slotId },
     });
     openImagePickerForSlot(slotId, tab);
-    advanceAfterAction(activeRow.id);
+    advanceAfterAction(activeRow.id, 'manual');
   };
 
   const statusPill = (status: BatchRowStatus) => {
@@ -358,6 +363,17 @@ export function BatchPanel({ onOpenSettings }: BatchPanelProps) {
             <span>Crea uno slot placeholder in griglia quando skippo</span>
           </label>
         </section>
+      )}
+
+      {rows.length > 0 && !activeRow && counts.pending === 0 && counts.skipped === 0 && (
+        <div className="notice ok">
+          <Check size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+          <span>
+            Coda batch completata: {counts.confirmed + counts.manual} su {counts.total} film
+            aggiunti
+            {counts.notFound > 0 ? ` (${counts.notFound} non trovati da verificare)` : ''}.
+          </span>
+        </div>
       )}
 
       {activeRow && (
