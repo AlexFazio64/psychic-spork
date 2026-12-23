@@ -29,6 +29,8 @@ interface CollageRendererProps {
   enableNativeDrag?: boolean;
   selectedSlotId?: string | null;
   dragOverSlotId?: string | null;
+  focusMode?: 'off' | 'dim' | 'blur';
+  selectionScale?: number;
   overrideUrls?: Record<string, string>; // usato dall'export PNG con data URL hydrated
   excludedSlotIds?: Set<string>;
   onSelectSlot?: (slotId: string) => void;
@@ -77,6 +79,8 @@ export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererP
       enableNativeDrag = true,
       selectedSlotId = null,
       dragOverSlotId = null,
+      focusMode = 'off',
+      selectionScale = 1,
       overrideUrls,
       excludedSlotIds,
       onSelectSlot,
@@ -121,20 +125,34 @@ export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererP
       project.globalStyle.border.radiusUnit,
       metrics.slotHeight,
     );
+    const invScale =
+      interactive && Number.isFinite(selectionScale) && selectionScale > 0
+        ? Math.min(20, Math.max(0.35, Number((1 / selectionScale).toFixed(3))))
+        : 1;
+    const rootClassName = [
+      'collage-root',
+      interactive && selectedSlotId ? 'has-selection' : '',
+      interactive && focusMode === 'dim' ? 'focus-dim' : '',
+      interactive && focusMode === 'blur' ? 'focus-blur' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const rootStyle = {
+      width: `${metrics.canvasWidth}px`,
+      height: `${metrics.canvasHeight}px`,
+      padding: spacingToCss(metrics.outerPaddingPx),
+      background: backgroundToCss(project.globalStyle.background),
+      ...(interactive ? ({ '--inv-scale': String(invScale) } as React.CSSProperties) : {}),
+    };
 
     return (
       <>
         {scopedCss && <style>{scopedCss}</style>}
         <div
           ref={ref}
-          className="collage-root"
+          className={rootClassName}
           data-collage-id={scopeId}
-          style={{
-            width: `${metrics.canvasWidth}px`,
-            height: `${metrics.canvasHeight}px`,
-            padding: spacingToCss(metrics.outerPaddingPx),
-            background: backgroundToCss(project.globalStyle.background),
-          }}
+          style={rootStyle}
         >
           <div
             className="collage-grid"
@@ -236,7 +254,7 @@ export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererP
               return (
                 <div
                   key={item.slotId}
-                  className="collage-cell"
+                  className={`collage-cell${isSelected ? ' is-selected' : ''}`}
                   data-slot-cell={item.slotId}
                   style={{
                     width: `${metrics.slotWidth}px`,

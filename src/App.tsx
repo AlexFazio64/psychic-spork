@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Layers, LayoutGrid, SlidersHorizontal } from 'lucide-react';
 import { CollageViewport } from './components/CollageViewport.tsx';
 import { ExportModal } from './components/ExportModal.tsx';
@@ -37,14 +37,39 @@ function StudioShell() {
   const [inspectorJump, setInspectorJump] = useState<InspectorJumpRequest | null>(null);
   const [effectiveScale, setEffectiveScale] = useState(0.35);
   const [fullscreenNonce, setFullscreenNonce] = useState(0);
+  const [scrollToSelectedNonce, setScrollToSelectedNonce] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const pendingCanvasScrollRef = useRef(false);
 
   const batchCounts = useMemo(
     () => getBatchCounts(state.project.batchQueue),
     [state.project.batchQueue],
   );
   const hasBatchAttention = batchCounts.pending + batchCounts.skipped > 0;
+
+  // Trigger auto-scroll whenever the user returns to Lista after selecting on the canvas (#18)
+  useEffect(() => {
+    if (!pendingCanvasScrollRef.current) return;
+    const isMobile = typeof window !== 'undefined' && window.innerWidth <= 920;
+    const listVisible = sidebarTab === 'list' && (!isMobile || mobilePane === 'films');
+    if (listVisible) {
+      pendingCanvasScrollRef.current = false;
+      setScrollToSelectedNonce((n) => n + 1);
+    }
+  }, [sidebarTab, mobilePane]);
+
+  const handleSelectSlotFromCanvas = (slotId: string) => {
+    if (!slotId) return;
+    const isMobile = typeof window !== 'undefined' && window.innerWidth <= 920;
+    const listVisible = sidebarTab === 'list' && (!isMobile || mobilePane === 'films');
+    if (listVisible) {
+      pendingCanvasScrollRef.current = false;
+      setScrollToSelectedNonce((n) => n + 1);
+    } else {
+      pendingCanvasScrollRef.current = true;
+    }
+  };
 
   return (
     <div className="studio-shell">
@@ -63,11 +88,13 @@ function StudioShell() {
           tab={sidebarTab}
           onTabChange={setSidebarTab}
           onOpenSettings={() => setSettingsOpen(true)}
+          scrollToSelectedNonce={scrollToSelectedNonce}
         />
 
         <CollageViewport
           onEffectiveScaleChange={setEffectiveScale}
           fullscreenRequestNonce={fullscreenNonce}
+          onSelectSlotFromCanvas={handleSelectSlotFromCanvas}
           onJumpToSearch={() => {
             setSidebarTab('search');
             setMobilePane('films');

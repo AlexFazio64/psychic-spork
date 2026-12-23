@@ -11,12 +11,23 @@ import {
   Link2,
   ListChecks,
   Plus,
+  RotateCcw,
   Search,
   Trash2,
   Upload,
 } from 'lucide-react';
 import { TMDB_API_SETTINGS_URL, buildTmdbImageUrl, searchMovies } from '../api/tmdb.ts';
 import { getBatchCounts } from '../domain/batch.ts';
+import {
+  createDefaultSlotFilter,
+  filterSlots,
+  isSlotFilterActive,
+  slotHasAnyOverride,
+  type SlotFilterOptions,
+  type SlotImageFilter,
+  type SlotOverrideFilter,
+  type SlotStatusFilter,
+} from '../domain/slotFilter.ts';
 import { createEmptySlot, type TmdbSearchCandidate } from '../domain/types.ts';
 import { useStudio } from '../state/studioContext.tsx';
 import { BatchPanel } from './BatchPanel.tsx';
@@ -28,6 +39,7 @@ interface LeftSidebarProps {
   tab: SidebarTab;
   onTabChange: (tab: SidebarTab) => void;
   onOpenSettings: () => void;
+  scrollToSelectedNonce?: number;
 }
 
 interface PointerDragState {
@@ -42,7 +54,12 @@ interface PointerDragState {
   midpoints: number[];
 }
 
-export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarProps) {
+export function LeftSidebar({
+  tab,
+  onTabChange,
+  onOpenSettings,
+  scrollToSelectedNonce = 0,
+}: LeftSidebarProps) {
   const {
     state,
     localAssetUrls,
@@ -55,6 +72,7 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
   const [results, setResults] = useState<TmdbSearchCandidate[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [listFilter, setListFilter] = useState<SlotFilterOptions>(() => createDefaultSlotFilter());
 
   const [dragState, setDragState] = useState<{
     slotId: string;
@@ -67,6 +85,7 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
   const listRef = useRef<HTMLDivElement>(null);
   const activeDragRef = useRef<PointerDragState | null>(null);
   const autoScrollRafRef = useRef<number | null>(null);
+  const lastHandledScrollNonceRef = useRef(0);
 
   const hasApiKey = state.settings.apiKey.trim().length > 0;
   const batchCounts = useMemo(
@@ -82,6 +101,40 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
     }
     return set;
   }, [state.project.items]);
+
+  const filterActive = useMemo(() => isSlotFilterActive(listFilter), [listFilter]);
+  const filteredSlots = useMemo(
+    () => filterSlots(state.project.items, listFilter),
+    [state.project.items, listFilter],
+  );
+
+  // Auto-scroll to the selected slot when returning to the Lista tab (#18)
+  useEffect(() => {
+    if (tab !== 'list') return;
+    if (scrollToSelectedNonce === 0) return;
+    if (scrollToSelectedNonce === lastHandledScrollNonceRef.current) return;
+    if (!state.selectedSlotId) return;
+
+    const rafId = requestAnimationFrame(() => {
+      const scroller = panelBodyRef.current;
+      const listEl = listRef.current;
+      if (!scroller || !listEl) return;
+
+      const safeId =
+        typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+          ? CSS.escape(state.selectedSlotId!)
+          : state.selectedSlotId!.replace(/"/g, '\\"');
+      const row = listEl.querySelector<HTMLElement>(`[data-slot-row-id="${safeId}"]`);
+      if (!row) return;
+
+      lastHandledScrollNonceRef.current = scrollToSelectedNonce;
+      const scrollerRect = scroller.getBoundingClientRect();
+      const rowRect = row.getBoundingClientRect();
+      scroller.scrollTop += rowRect.top - scrollerRect.top;
+    });
+
+    return () => cancelAnimationFrame(rafId);
+  }, [tab, scrollToSelectedNonce, state.selectedSlotId, filteredSlots.length]);
 
   const stopAutoScroll = () => {
     if (autoScrollRafRef.current !== null) {
@@ -476,7 +529,11 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
         {tab === 'list' && (
           <>
             <div className="inline-row" style={{ justifyContent: 'space-between', gap: 8 }}>
-              <span className="stat-sub">Usa la maniglia o ↑↓ per riordinare</span>
+              <span className="stat-sub">
+                {filterActive
+                  ? `${filteredSlots.length} di ${state.project.items.length} slot`
+                  : 'Usa la maniglia o ↑↓ per riordinare'}
+              </span>
               <button
                 className="btn btn-sm"
                 onClick={() => addPlaceholderSlot('Placeholder', 'placeholder')}
@@ -486,33 +543,138 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
               </button>
             </div>
 
+            {state.project.items.length > 0 && (
+              <div className="slot-filter-bar" role="search" aria-label="Filtri lista slot">
+                <input
+                  className="input"
+                  type="search"
+                  aria-label="Filtra slot per titolo"
+                  placeholder="Filtra per titolo, anno, #…"
+                  value={listFilter.query}
+                  onChange={(e) =>
+                    setListFilter((prev) => ({ ...prev, query: e.target.value }))
+                  }
+                />
+                <div className="slot-filter-row">
+                  <select
+                    className="select"
+                    aria-label="Filtra per stato slot"
+                    value={listFilter.status}
+                    onChange={(e) =>
+                      setListFilter((prev) => ({
+                        ...prev,
+                        status: e.target.value as SlotStatusFilter,
+                      }))
+                    }
+                  >
+                    <option value="all">Tutti gli stati</option>
+                    <option value="confirmed">Confermati</option>
+                    <option value="placeholder">Placeholder</option>
+                    <option value="manual">Manuali</option>
+                    <option value="skipped">Saltati</option>
+                    <option value="not_found">Non trovati</option>
+                  </select>
+                  <select
+                    className="select"
+                    aria-label="Filtra per override stile"
+                    value={listFilter.override}
+                    onChange={(e) =>
+                      setListFilter((prev) => ({
+                        ...prev,
+                        override: e.target.value as SlotOverrideFilter,
+                      }))
+                    }
+                  >
+                    <option value="all">Stile: tutti</option>
+                    <option value="with_override">Con override</option>
+                    <option value="without_override">Senza override</option>
+                  </select>
+                  <select
+                    className="select"
+                    aria-label="Filtra per fonte immagine"
+                    value={listFilter.imageKind}
+                    onChange={(e) =>
+                      setListFilter((prev) => ({
+                        ...prev,
+                        imageKind: e.target.value as SlotImageFilter,
+                      }))
+                    }
+                  >
+                    <option value="all">Immagine: tutte</option>
+                    <option value="tmdb">TMDB</option>
+                    <option value="local">Locale</option>
+                    <option value="remote">URL</option>
+                    <option value="missing">Senza immagine</option>
+                  </select>
+                </div>
+                {filterActive && (
+                  <div className="inline-row" style={{ justifyContent: 'space-between', gap: 6 }}>
+                    <span className="stat-sub">Riordino disattivato durante il filtro</span>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => setListFilter(createDefaultSlotFilter())}
+                    >
+                      <RotateCcw size={12} />
+                      <span>Reset filtri</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
             {state.project.items.length === 0 ? (
               <div className="stat-sub">Nessuno slot presente nel progetto.</div>
+            ) : filteredSlots.length === 0 ? (
+              <div className="stat-sub" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <span>Nessuno slot corrisponde ai filtri attuali.</span>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  style={{ alignSelf: 'flex-start' }}
+                  onClick={() => setListFilter(createDefaultSlotFilter())}
+                >
+                  Azzera filtri
+                </button>
+              </div>
             ) : (
               <div ref={listRef} className="slot-list">
-                {state.project.items.map((slot, index) => {
+                {filteredSlots.map(({ slot, originalIndex: index }) => {
                   const thumb = getMiniThumb(slot);
                   const title =
                     slot.tmdb?.title ||
                     slot.rawQuery ||
                     slot.image?.localFileName ||
                     `Slot #${index + 1}`;
-                  const isDragging = dragState?.slotId === slot.slotId;
+                  const hasOverride = slotHasAnyOverride(slot);
+                  const isDragging = !filterActive && dragState?.slotId === slot.slotId;
                   const showDropBefore =
+                    !filterActive &&
                     dragState !== null &&
                     dragState.fromIndex !== dragState.dropIndex &&
                     dragState.dropIndex === index &&
                     dragState.fromIndex > index;
                   const showDropAfter =
+                    !filterActive &&
                     dragState !== null &&
                     dragState.fromIndex !== dragState.dropIndex &&
                     dragState.dropIndex === index &&
                     dragState.fromIndex < index;
 
+                  const preferredPickerTab =
+                    slot.status === 'placeholder' && !slot.tmdb
+                      ? 'placeholder'
+                      : slot.tmdb
+                        ? 'tmdb'
+                        : slot.image?.kind === 'remote'
+                          ? 'remote'
+                          : 'local';
+
                   return (
                     <div
                       key={slot.slotId}
-                      data-reorder-item="true"
+                      data-slot-row-id={slot.slotId}
+                      data-reorder-item={filterActive ? undefined : 'true'}
                       className={[
                         'slot-item-row',
                         state.selectedSlotId === slot.slotId ? 'selected' : '',
@@ -523,7 +685,7 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
                         .filter(Boolean)
                         .join(' ')}
                       style={
-                        isDragging
+                        isDragging && dragState
                           ? { transform: `translateY(${dragState.offsetY}px)` }
                           : undefined
                       }
@@ -533,9 +695,17 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
                         type="button"
                         className="slot-drag-handle"
                         aria-label={`Trascina per riordinare ${title}`}
-                        title="Trascina per riordinare"
+                        title={
+                          filterActive
+                            ? 'Disattiva i filtri per riordinare'
+                            : 'Trascina per riordinare'
+                        }
+                        disabled={filterActive}
                         onClick={(e) => e.stopPropagation()}
-                        onPointerDown={(e) => handleHandlePointerDown(e, slot.slotId, index)}
+                        onPointerDown={(e) => {
+                          if (filterActive) return;
+                          handleHandlePointerDown(e, slot.slotId, index);
+                        }}
                         onPointerMove={handleHandlePointerMove}
                         onPointerUp={(e) => finishPointerDrag(e, false)}
                         onPointerCancel={(e) => finishPointerDrag(e, true)}
@@ -555,10 +725,7 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
                         aria-label={`Cambia locandina di ${title}`}
                         onClick={(e) => {
                           e.stopPropagation();
-                          openImagePickerForSlot(
-                            slot.slotId,
-                            slot.tmdb ? 'tmdb' : slot.image?.kind === 'remote' ? 'remote' : 'local',
-                          );
+                          openImagePickerForSlot(slot.slotId, preferredPickerTab);
                         }}
                       >
                         {thumb ? <img src={thumb} alt={title} /> : <ImageIcon size={20} />}
@@ -572,6 +739,10 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
                             <span className="stat-sub">{slot.tmdb.releaseYear}</span>
                           )}
                           {slot.status === 'skipped' && <span className="pill warn">Saltato</span>}
+                          {slot.status === 'placeholder' && (
+                            <span className="pill neutral">Placeholder</span>
+                          )}
+                          {hasOverride && <span className="pill ok">Override</span>}
                           {slot.image?.kind === 'local' && <span className="pill info">Locale</span>}
                           {slot.image?.kind === 'remote' && <span className="pill info">URL</span>}
                           {slot.image?.corsStatus === 'blocked' && (
@@ -584,9 +755,9 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
                         <button
                           type="button"
                           className="slot-action-btn"
-                          title="Sposta su"
+                          title={filterActive ? 'Disattiva i filtri per riordinare' : 'Sposta su'}
                           aria-label={`Sposta su ${title}`}
-                          disabled={index === 0}
+                          disabled={filterActive || index === 0}
                           onClick={(e) => {
                             e.stopPropagation();
                             dispatch({ type: 'MOVE_SLOT_BY', slotId: slot.slotId, delta: -1 });
@@ -597,9 +768,9 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
                         <button
                           type="button"
                           className="slot-action-btn"
-                          title="Sposta giù"
+                          title={filterActive ? 'Disattiva i filtri per riordinare' : 'Sposta giù'}
                           aria-label={`Sposta giù ${title}`}
-                          disabled={index === state.project.items.length - 1}
+                          disabled={filterActive || index === state.project.items.length - 1}
                           onClick={(e) => {
                             e.stopPropagation();
                             dispatch({ type: 'MOVE_SLOT_BY', slotId: slot.slotId, delta: 1 });
@@ -614,10 +785,7 @@ export function LeftSidebar({ tab, onTabChange, onOpenSettings }: LeftSidebarPro
                           aria-label={`Cambia locandina ${title}`}
                           onClick={(e) => {
                             e.stopPropagation();
-                            openImagePickerForSlot(
-                              slot.slotId,
-                              slot.tmdb ? 'tmdb' : slot.image?.kind === 'remote' ? 'remote' : 'local',
-                            );
+                            openImagePickerForSlot(slot.slotId, preferredPickerTab);
                           }}
                         >
                           <ImageIcon size={18} />
