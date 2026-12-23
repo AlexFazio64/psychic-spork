@@ -11,6 +11,9 @@ import type {
   ShadowPreset,
   SizeUnit,
   SlotStyleOverride,
+  YearBadgeFormat,
+  YearBadgePosition,
+  YearBadgeStyle,
 } from './types.ts';
 
 export interface ResolvedSlotStyle {
@@ -29,6 +32,13 @@ export interface ResolvedSlotStyle {
   caption: CaptionStyle;
   captionFontSizePx: number;
   captionPaddingYPx: number;
+  yearBadge: YearBadgeStyle;
+  yearBadgeFontSizePx: number;
+  yearBadgePaddingXPx: number;
+  yearBadgePaddingYPx: number;
+  yearBadgeOffsetXPx: number;
+  yearBadgeOffsetYPx: number;
+  yearBadgeRadiusPx: number;
   captionText?: string;
 }
 
@@ -104,6 +114,10 @@ export function resolveSlotStyle(
     ...globalStyle.caption,
     ...override.caption,
   };
+  const yearBadge: YearBadgeStyle = {
+    ...globalStyle.yearBadge,
+    ...override.yearBadge,
+  };
 
   return {
     slotBackground: {
@@ -124,6 +138,13 @@ export function resolveSlotStyle(
     caption,
     captionFontSizePx: resolveLengthPx(caption.fontSize, caption.fontSizeUnit, slotHeightPx),
     captionPaddingYPx: resolveLengthPx(caption.paddingY, caption.paddingYUnit, slotHeightPx),
+    yearBadge,
+    yearBadgeFontSizePx: resolveLengthPx(yearBadge.fontSize, yearBadge.fontSizeUnit, slotHeightPx),
+    yearBadgePaddingXPx: resolveLengthPx(yearBadge.paddingX, yearBadge.paddingUnit, slotHeightPx),
+    yearBadgePaddingYPx: resolveLengthPx(yearBadge.paddingY, yearBadge.paddingUnit, slotHeightPx),
+    yearBadgeOffsetXPx: resolveLengthPx(yearBadge.offsetX, yearBadge.offsetUnit, slotHeightPx),
+    yearBadgeOffsetYPx: resolveLengthPx(yearBadge.offsetY, yearBadge.offsetUnit, slotHeightPx),
+    yearBadgeRadiusPx: resolveLengthPx(yearBadge.borderRadius, yearBadge.borderRadiusUnit, slotHeightPx),
     captionText: override.captionText,
   };
 }
@@ -250,6 +271,48 @@ export function formatCaptionLabel(
     return { title, yearSuffix: '' };
   }
   return { title, yearSuffix: ` (${releaseYear})` };
+}
+
+export function formatYearBadgeText(
+  releaseYear: number | null | undefined,
+  format: YearBadgeFormat,
+  parentheses: boolean,
+): { lines: string[]; fullText: string } | null {
+  if (!releaseYear || !Number.isFinite(releaseYear)) return null;
+  const full = String(Math.round(releaseYear)).padStart(4, '0');
+  const first2 = full.slice(0, -2);
+  const last2 = full.slice(-2);
+
+  if (format === 'YY_SPLIT') {
+    const line1 = parentheses ? `(${first2}` : first2;
+    const line2 = parentheses ? `${last2})` : last2;
+    return { lines: [line1, line2], fullText: `${line1}\n${line2}` };
+  }
+  if (format === 'YY') {
+    const text = parentheses ? `(${last2})` : last2;
+    return { lines: [text], fullText: text };
+  }
+  const text = parentheses ? `(${full})` : full;
+  return { lines: [text], fullText: text };
+}
+
+export function getYearBadgeAlignment(position: YearBadgePosition): {
+  horizontal: 'left' | 'center' | 'right';
+  vertical: 'top' | 'center' | 'bottom';
+  fullSlot: boolean;
+} {
+  if (position === 'full-slot') {
+    return { horizontal: 'center', vertical: 'center', fullSlot: true };
+  }
+  const [vert, horiz] =
+    position === 'center'
+      ? (['center', 'center'] as const)
+      : (position.split('-') as ['top' | 'center' | 'bottom', 'left' | 'center' | 'right']);
+  return {
+    horizontal: horiz,
+    vertical: vert,
+    fullSlot: false,
+  };
 }
 
 export function hasStyleOverride(override: SlotStyleOverride): boolean {

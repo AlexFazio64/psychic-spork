@@ -197,6 +197,9 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
                 caption: action.patch.caption
                   ? { ...prev.caption, ...action.patch.caption }
                   : prev.caption,
+                yearBadge: action.patch.yearBadge
+                  ? { ...prev.yearBadge, ...action.patch.yearBadge }
+                  : prev.yearBadge,
               },
             };
           }),

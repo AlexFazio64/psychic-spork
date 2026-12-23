@@ -4,6 +4,7 @@ import {
   createDefaultCaptionStyle,
   createDefaultGlobalStyle,
   createDefaultGrid,
+  createDefaultYearBadgeStyle,
   type CaptionBgMode,
   type Project,
 } from './types.ts';
@@ -212,6 +213,43 @@ const gridConfigSchema = z.object({
   lastRowAlign: z.enum(['start', 'center', 'end']).default('start'),
 });
 
+const yearBadgeSchema = z.object({
+  enabled: z.boolean(),
+  format: z.enum(['YYYY', 'YY_SPLIT', 'YY']),
+  rotation: z.union([z.literal(0), z.literal(90)]),
+  parentheses: z.boolean(),
+  position: z.enum([
+    'top-left',
+    'top-center',
+    'top-right',
+    'center-left',
+    'center',
+    'center-right',
+    'bottom-left',
+    'bottom-center',
+    'bottom-right',
+    'full-slot',
+  ]),
+  fontFamily: z.string().refine(isKnownFontId, { message: 'Font non supportato' }),
+  fontWeight: z.enum(['normal', 'semibold', 'bold']),
+  italic: z.boolean(),
+  fontSize: z.number().finite().min(0.5).max(320),
+  fontSizeUnit: sizeUnitSchema,
+  letterSpacing: z.number().finite().min(-0.1).max(0.6),
+  color: z.string().max(120),
+  textOpacity: z.number().finite().min(0).max(1),
+  bgColor: z.string().max(120),
+  bgOpacity: z.number().finite().min(0).max(1),
+  paddingX: z.number().finite().min(0).max(200),
+  paddingY: z.number().finite().min(0).max(200),
+  paddingUnit: sizeUnitSchema,
+  offsetX: z.number().finite().min(-100).max(400),
+  offsetY: z.number().finite().min(-100).max(400),
+  offsetUnit: sizeUnitSchema,
+  borderRadius: z.number().finite().min(0).max(200),
+  borderRadiusUnit: sizeUnitSchema,
+});
+
 const globalStyleSchema = z.object({
   background: backgroundStyleSchema,
   outerPadding: boxSpacingSchema,
@@ -228,6 +266,7 @@ const globalStyleSchema = z.object({
   objectFit: objectFitSchema,
   objectPosition: z.string().max(64),
   caption: captionStyleSchema,
+  yearBadge: yearBadgeSchema.default(() => createDefaultYearBadgeStyle()),
   customCss: z.string().max(50_000),
 });
 
@@ -251,6 +290,7 @@ const slotStyleOverrideSchema = z.object({
   zoom: z.number().finite().min(0.2).max(5).optional(),
   rotation: z.number().finite().min(-180).max(180).optional(),
   caption: captionStyleOverrideSchema,
+  yearBadge: yearBadgeSchema.partial().optional(),
   captionText: z.string().max(240).optional(),
 });
 
