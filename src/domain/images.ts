@@ -1,4 +1,4 @@
-import type { ImageCategory, TmdbImageCandidate } from './types.ts';
+import type { ImageCategory, ImageSource, SlotItem, TmdbImageCandidate } from './types.ts';
 
 export function classifyAspectRatio(aspectRatio: number): ImageCategory {
   if (!Number.isFinite(aspectRatio) || aspectRatio <= 0) return 'other';
@@ -98,4 +98,64 @@ export function getAvailableImageLanguages(images: TmdbImageCandidate[]): string
     if (img.language) set.add(img.language.toLowerCase());
   }
   return Array.from(set).sort();
+}
+
+export interface ReusableCoverOption {
+  key: string;
+  label: string;
+  sourceSlotId: string;
+  sourceIndex: number;
+  image: ImageSource;
+}
+
+export function getImageIdentityKey(image: ImageSource | null | undefined): string | null {
+  if (!image) return null;
+  if (image.kind === 'tmdb' && image.filePath) {
+    return `tmdb:${image.filePath}`;
+  }
+  if (image.kind === 'local' && image.localAssetId) {
+    return `local:${image.localAssetId}`;
+  }
+  if (image.url) {
+    return `remote:${image.url}`;
+  }
+  return null;
+}
+
+/**
+ * Estrae l'elenco deduplicato delle copertine già disponibili nel progetto,
+ * utilizzabili come immagine placeholder per lo slot selezionato.
+ */
+export function getReusableSlotImages(
+  items: SlotItem[],
+  excludeSlotId?: string,
+): ReusableCoverOption[] {
+  const seen = new Set<string>();
+  const out: ReusableCoverOption[] = [];
+
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]!;
+    if (!item.image) continue;
+    const key = getImageIdentityKey(item.image);
+    if (!key || seen.has(key)) continue;
+    if (excludeSlotId && item.slotId === excludeSlotId) {
+      // Se lo slot selezionato è l'unico ad avere questa immagine, includiamola comunque
+      // solo se non viene esclusa; qui controlliamo se un altro slot ce l'ha già.
+      continue;
+    }
+    seen.add(key);
+    out.push({
+      key,
+      label:
+        item.tmdb?.title ||
+        item.rawQuery ||
+        item.image.localFileName ||
+        `Slot #${i + 1}`,
+      sourceSlotId: item.slotId,
+      sourceIndex: i,
+      image: { ...item.image },
+    });
+  }
+
+  return out;
 }

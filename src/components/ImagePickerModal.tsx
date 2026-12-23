@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Image as ImageIcon, Link2, Upload } from 'lucide-react';
-import { getMovieImages } from '../api/tmdb.ts';
+import { Check, Film, Image as ImageIcon, Link2, Upload } from 'lucide-react';
+import { buildTmdbImageUrl, getMovieImages } from '../api/tmdb.ts';
 import {
   classifyAspectRatio,
   filterAndSortImages,
   getAvailableImageLanguages,
+  getImageIdentityKey,
+  getReusableSlotImages,
+  type ReusableCoverOption,
 } from '../domain/images.ts';
 import {
   createId,
@@ -16,11 +19,12 @@ import { measureImageBlob, probeRemoteImageCors } from '../export/preflight.ts';
 import { useStudio } from '../state/studioContext.tsx';
 import { putLocalAsset } from '../storage/indexedDb.ts';
 
-type PickerTab = 'tmdb' | 'local' | 'remote';
+type PickerTab = 'tmdb' | 'local' | 'remote' | 'placeholder';
 
 export function ImagePickerModal() {
   const {
     state,
+    localAssetUrls,
     pickerRequest,
     closeImagePicker,
     dispatch,
@@ -63,7 +67,13 @@ export function ImagePickerModal() {
     if (!dialog) return;
 
     if (pickerRequest && slot) {
-      setTab(slot.tmdb ? pickerRequest.initialTab : pickerRequest.initialTab === 'tmdb' ? 'local' : pickerRequest.initialTab);
+      setTab(
+        pickerRequest.initialTab === 'tmdb' && !slot.tmdb
+          ? slot.status === 'placeholder'
+            ? 'placeholder'
+            : 'local'
+          : pickerRequest.initialTab,
+      );
       setRemoteUrl(slot.image?.kind === 'remote' ? slot.image.url : '');
       setRemoteCheck(null);
       setError(null);
@@ -115,6 +125,51 @@ export function ImagePickerModal() {
       }),
     [images, category, language, textlessOnly, sortBy, state.settings.primaryLanguage],
   );
+
+  const reusableCovers = useMemo(
+    () => (slot ? getReusableSlotImages(state.project.items, slot.slotId) : []),
+    [state.project.items, slot],
+  );
+
+  const currentImageKey = useMemo(() => getImageIdentityKey(slot?.image), [slot?.image]);
+
+  const getCoverThumbUrl = (opt: ReusableCoverOption): string | null => {
+    if (opt.image.kind === 'local') {
+      return (
+        (opt.image.localAssetId && localAssetUrls[opt.image.localAssetId]) ||
+        opt.image.embeddedDataUrl ||
+        null
+      );
+    }
+    if (opt.image.kind === 'tmdb' && opt.image.filePath) {
+      return buildTmdbImageUrl(opt.image.filePath, 'w342');
+    }
+    return opt.image.previewUrl || opt.image.url || null;
+  };
+
+  const handleUseGenericPlaceholder = () => {
+    if (!slot) return;
+    dispatch({
+      type: 'SET_SLOT_IMAGE',
+      slotId: slot.slotId,
+      status: 'placeholder',
+      image: null,
+    });
+    notify('Placeholder generico applicato allo slot.', 'info');
+    closeImagePicker();
+  };
+
+  const handleSelectPlaceholderCover = (opt: ReusableCoverOption) => {
+    if (!slot) return;
+    dispatch({
+      type: 'SET_SLOT_IMAGE',
+      slotId: slot.slotId,
+      status: 'placeholder',
+      image: { ...opt.image },
+    });
+    notify(`Copertina "${opt.label}" impostata come placeholder.`, 'ok');
+    closeImagePicker();
+  };
 
   const handleSelectTmdbImage = (img: TmdbImageCandidate) => {
     if (!slot) return;
@@ -272,6 +327,13 @@ export function ImagePickerModal() {
             >
               <Link2 size={13} />
               <span>URL pubblico</span>
+            </button>
+            <button
+              className={`panel-tab ${tab === 'placeholder' ? 'active' : ''}`}
+              onClick={() => setTab('placeholder')}
+            >
+              <Film size={13} />
+              <span>Placeholder ({reusableCovers.length})</span>
             </button>
           </div>
 
@@ -494,6 +556,101 @@ export function ImagePickerModal() {
                   </div>
                 )}
               </div>
+            )}
+
+            {tab === 'placeholder' && (
+              <>
+                <div className="notice info" style={{ fontSize: 12 }}>
+                  <span>
+                    Scegli un placeholder generico oppure riutilizza una delle copertine già
+                    disponibili negli altri slot del progetto.
+                  </span>
+                </div>
+
+                <div className="picker-grid">
+                  <button
+                    type="button"
+                    className={`picker-card ${slot.status === 'placeholder' && !slot.image ? 'selected' : ''}`}
+                    onClick={handleUseGenericPlaceholder}
+                  >
+                    <div
+                      className="picker-img-box"
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 8,
+                        color: 'var(--text-secondary)',
+                      }}
+                    >
+                      <Film size={28} />
+                      <span style={{ fontSize: 11.5 }}>Placeholder generico</span>
+                    </div>
+                    <div className="picker-meta">
+                      <span>Nessuna immagine</span>
+                    </div>
+                    <div className="inline-row" style={{ justifyContent: 'space-between' }}>
+                      <span className="pill neutral">Default</span>
+                      {slot.status === 'placeholder' && !slot.image && (
+                        <Check size={13} color="var(--accent)" />
+                      )}
+                    </div>
+                  </button>
+
+                  {reusableCovers.map((opt) => {
+                    const thumbUrl = getCoverThumbUrl(opt);
+                    const isSelected = currentImageKey !== null && currentImageKey === opt.key;
+                    const kindLabel =
+                      opt.image.kind === 'tmdb'
+                        ? 'TMDB'
+                        : opt.image.kind === 'local'
+                          ? 'Locale'
+                          : 'URL';
+
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        className={`picker-card ${isSelected ? 'selected' : ''}`}
+                        onClick={() => handleSelectPlaceholderCover(opt)}
+                      >
+                        <div className={`picker-img-box ${opt.image.aspectRatio > 1.2 ? 'wide' : ''}`}>
+                          {thumbUrl ? (
+                            <img src={thumbUrl} alt={opt.label} loading="lazy" />
+                          ) : (
+                            <ImageIcon size={24} />
+                          )}
+                        </div>
+                        <div className="picker-meta">
+                          <span
+                            title={opt.label}
+                            style={{
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                              maxWidth: '100%',
+                            }}
+                          >
+                            {opt.label}
+                          </span>
+                        </div>
+                        <div className="inline-row" style={{ justifyContent: 'space-between' }}>
+                          <span className="pill info">{kindLabel}</span>
+                          {isSelected && <Check size={13} color="var(--accent)" />}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {reusableCovers.length === 0 && (
+                  <div className="stat-sub">
+                    Non ci sono ancora copertine in altri slot da riutilizzare. Aggiungi prima un
+                    film o un&apos;immagine al collage.
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>

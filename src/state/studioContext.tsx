@@ -350,8 +350,8 @@ interface StudioContextValue {
   applyImportedProject: (project: Project) => void;
   resetAllLocalData: () => void;
   registerLocalAssetUrl: (assetId: string, blob: Blob) => string;
-  openImagePickerForSlot: (slotId: string, initialTab?: 'tmdb' | 'local' | 'remote') => void;
-  pickerRequest: { slotId: string; initialTab: 'tmdb' | 'local' | 'remote' } | null;
+  openImagePickerForSlot: (slotId: string, initialTab?: 'tmdb' | 'local' | 'remote' | 'placeholder') => void;
+  pickerRequest: { slotId: string; initialTab: 'tmdb' | 'local' | 'remote' | 'placeholder' } | null;
   closeImagePicker: () => void;
   addPlaceholderSlot: (rawQuery?: string, status?: SlotItem['status']) => SlotItem;
 }
@@ -379,7 +379,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
   const toastTimerRef = useRef<number | null>(null);
   const [pickerRequest, setPickerRequest] = useState<{
     slotId: string;
-    initialTab: 'tmdb' | 'local' | 'remote';
+    initialTab: 'tmdb' | 'local' | 'remote' | 'placeholder';
   } | null>(null);
 
   const metrics = useMemo(
@@ -552,7 +552,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const openImagePickerForSlot = useCallback(
-    (slotId: string, initialTab: 'tmdb' | 'local' | 'remote' = 'tmdb') => {
+    (slotId: string, initialTab: 'tmdb' | 'local' | 'remote' | 'placeholder' = 'tmdb') => {
       setPickerRequest({ slotId, initialTab });
     },
     [],

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Clapperboard,
+  Focus,
   Image as ImageIcon,
   Maximize2,
   Minimize2,
@@ -16,10 +17,13 @@ import {
 import { useStudio } from '../state/studioContext.tsx';
 import { CollageRenderer } from './CollageRenderer.tsx';
 
+type CanvasFocusMode = 'off' | 'dim' | 'blur';
+
 interface CollageViewportProps {
   onEffectiveScaleChange: (scale: number) => void;
   onJumpToSearch: () => void;
   onInspectSelectedSlot: () => void;
+  onSelectSlotFromCanvas?: (slotId: string) => void;
   fullscreenRequestNonce?: number;
 }
 
@@ -40,6 +44,7 @@ export function CollageViewport({
   onEffectiveScaleChange,
   onJumpToSearch,
   onInspectSelectedSlot,
+  onSelectSlotFromCanvas,
   fullscreenRequestNonce = 0,
 }: CollageViewportProps) {
   const {
@@ -59,6 +64,7 @@ export function CollageViewport({
   const [pan, setPan] = useState<Point>({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [focusMode, setFocusMode] = useState<CanvasFocusMode>('off');
 
   const pointersRef = useRef<Map<number, Point>>(new Map());
   const panStartRef = useRef<{
@@ -353,6 +359,9 @@ export function CollageViewport({
       !panStart.moved
     ) {
       dispatch({ type: 'SELECT_SLOT', slotId: panStart.targetSlotId });
+      if (panStart.targetSlotId) {
+        onSelectSlotFromCanvas?.(panStart.targetSlotId);
+      }
     }
 
     if (pointersRef.current.size === 1) {
@@ -473,6 +482,37 @@ export function CollageViewport({
                 >
                   <RotateCcw size={14} />
                 </button>
+                {!isFullscreen && (
+                  <button
+                    type="button"
+                    className={`hud-btn ${focusMode !== 'off' ? 'hud-btn-active' : ''}`}
+                    aria-pressed={focusMode !== 'off'}
+                    title={
+                      focusMode === 'off'
+                        ? 'Modalità focus: disattivata (clicca per attenuare gli altri slot)'
+                        : focusMode === 'dim'
+                          ? 'Modalità focus: scuro (clicca per aggiungere blur)'
+                          : 'Modalità focus: scuro + blur (clicca per disattivare)'
+                    }
+                    aria-label={
+                      focusMode === 'off'
+                        ? 'Attiva modalità focus'
+                        : focusMode === 'dim'
+                          ? 'Modalità focus scuro, passa a blur'
+                          : 'Disattiva modalità focus'
+                    }
+                    onClick={() =>
+                      setFocusMode((prev) =>
+                        prev === 'off' ? 'dim' : prev === 'dim' ? 'blur' : 'off',
+                      )
+                    }
+                  >
+                    <Focus size={14} />
+                    {focusMode !== 'off' && (
+                      <span>{focusMode === 'dim' ? 'Dim' : 'Blur'}</span>
+                    )}
+                  </button>
+                )}
                 <button
                   type="button"
                   className={`hud-btn ${isFullscreen ? 'hud-btn-exit' : ''}`}
@@ -524,6 +564,8 @@ export function CollageViewport({
                     interactive
                     enableNativeDrag={false}
                     selectedSlotId={isFullscreen ? null : state.selectedSlotId}
+                    focusMode={isFullscreen ? 'off' : focusMode}
+                    selectionScale={effectiveScale}
                     onDoubleClickSlot={(slotId) => openImagePickerForSlot(slotId)}
                   />
                 </div>
