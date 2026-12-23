@@ -1,21 +1,25 @@
+import { getFontCssStack } from './fonts.ts';
 import type {
   BackgroundStyle,
   BorderRadius,
   BorderStyle,
   BoxSpacing,
-  CaptionFontFamily,
   CaptionFontWeight,
   CaptionStyle,
   GlobalStyle,
   ObjectFitMode,
   ShadowPreset,
+  SizeUnit,
   SlotStyleOverride,
 } from './types.ts';
 
 export interface ResolvedSlotStyle {
   slotBackground: BackgroundStyle;
   slotPadding: BoxSpacing;
+  slotPaddingUnit: SizeUnit;
+  slotPaddingPx: BoxSpacing;
   border: BorderStyle;
+  borderRadiusPx: BorderRadius;
   shadow: ShadowPreset;
   opacity: number;
   objectFit: ObjectFitMode;
@@ -23,41 +27,103 @@ export interface ResolvedSlotStyle {
   zoom: number;
   rotation: number;
   caption: CaptionStyle;
+  captionFontSizePx: number;
+  captionPaddingYPx: number;
   captionText?: string;
+}
+
+export function resolveLengthPx(value: number, unit: SizeUnit, slotHeightPx: number): number {
+  if (unit === 'pct') {
+    return Math.round(((value * Math.max(0, slotHeightPx)) / 100) * 100) / 100;
+  }
+  return value;
+}
+
+export function resolveSpacingPx(
+  spacing: BoxSpacing,
+  unit: SizeUnit,
+  slotHeightPx: number,
+): BoxSpacing {
+  return {
+    top: resolveLengthPx(spacing.top, unit, slotHeightPx),
+    right: resolveLengthPx(spacing.right, unit, slotHeightPx),
+    bottom: resolveLengthPx(spacing.bottom, unit, slotHeightPx),
+    left: resolveLengthPx(spacing.left, unit, slotHeightPx),
+  };
+}
+
+export function resolveRadiusPx(
+  radius: BorderRadius,
+  unit: SizeUnit,
+  slotHeightPx: number,
+): BorderRadius {
+  return {
+    topLeft: resolveLengthPx(radius.topLeft, unit, slotHeightPx),
+    topRight: resolveLengthPx(radius.topRight, unit, slotHeightPx),
+    bottomRight: resolveLengthPx(radius.bottomRight, unit, slotHeightPx),
+    bottomLeft: resolveLengthPx(radius.bottomLeft, unit, slotHeightPx),
+  };
+}
+
+export function convertUnitValue(
+  value: number,
+  fromUnit: SizeUnit,
+  toUnit: SizeUnit,
+  slotHeightPx: number,
+  decimals = 1,
+): number {
+  if (fromUnit === toUnit) return value;
+  const safeRef = Math.max(1, slotHeightPx);
+  if (fromUnit === 'px' && toUnit === 'pct') {
+    return Number(((value / safeRef) * 100).toFixed(decimals));
+  }
+  return Math.round((value * safeRef) / 100);
 }
 
 export function resolveSlotStyle(
   globalStyle: GlobalStyle,
   override: SlotStyleOverride,
+  slotHeightPx = 600,
 ): ResolvedSlotStyle {
+  const slotPadding: BoxSpacing = {
+    ...globalStyle.slotPadding,
+    ...override.slotPadding,
+  };
+  const slotPaddingUnit: SizeUnit = override.slotPaddingUnit ?? globalStyle.slotPaddingUnit;
+  const border: BorderStyle = {
+    width: override.border?.width ?? globalStyle.border.width,
+    style: override.border?.style ?? globalStyle.border.style,
+    color: override.border?.color ?? globalStyle.border.color,
+    radius: {
+      ...globalStyle.border.radius,
+      ...override.border?.radius,
+    },
+    radiusUnit: override.border?.radiusUnit ?? globalStyle.border.radiusUnit,
+  };
+  const caption: CaptionStyle = {
+    ...globalStyle.caption,
+    ...override.caption,
+  };
+
   return {
     slotBackground: {
       ...globalStyle.slotBackground,
       ...override.slotBackground,
     },
-    slotPadding: {
-      ...globalStyle.slotPadding,
-      ...override.slotPadding,
-    },
-    border: {
-      width: override.border?.width ?? globalStyle.border.width,
-      style: override.border?.style ?? globalStyle.border.style,
-      color: override.border?.color ?? globalStyle.border.color,
-      radius: {
-        ...globalStyle.border.radius,
-        ...override.border?.radius,
-      },
-    },
+    slotPadding,
+    slotPaddingUnit,
+    slotPaddingPx: resolveSpacingPx(slotPadding, slotPaddingUnit, slotHeightPx),
+    border,
+    borderRadiusPx: resolveRadiusPx(border.radius, border.radiusUnit, slotHeightPx),
     shadow: override.shadow ?? globalStyle.shadow,
     opacity: override.opacity ?? globalStyle.opacity,
     objectFit: override.objectFit ?? globalStyle.objectFit,
     objectPosition: override.objectPosition ?? globalStyle.objectPosition,
     zoom: override.zoom ?? 1,
     rotation: override.rotation ?? 0,
-    caption: {
-      ...globalStyle.caption,
-      ...override.caption,
-    },
+    caption,
+    captionFontSizePx: resolveLengthPx(caption.fontSize, caption.fontSizeUnit, slotHeightPx),
+    captionPaddingYPx: resolveLengthPx(caption.paddingY, caption.paddingYUnit, slotHeightPx),
     captionText: override.captionText,
   };
 }
@@ -118,18 +184,8 @@ export function hexToRgba(hex: string, alpha: number): string {
   return `rgba(10, 10, 13, ${safeAlpha})`;
 }
 
-export function captionFontFamilyToCss(family: CaptionFontFamily): string {
-  switch (family) {
-    case 'serif':
-      return "'Playfair Display', Georgia, 'Times New Roman', serif";
-    case 'display':
-      return "'Oswald', 'Arial Narrow', Impact, sans-serif";
-    case 'mono':
-      return "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace";
-    case 'sans':
-    default:
-      return "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-  }
+export function captionFontFamilyToCss(family: string): string {
+  return getFontCssStack(family);
 }
 
 export function captionFontWeightToCss(weight: CaptionFontWeight): number {
@@ -164,11 +220,24 @@ export function captionTextShadowToCss(enabled: boolean): string {
   return enabled ? '0 1px 3px rgba(0, 0, 0, 0.85), 0 3px 10px rgba(0, 0, 0, 0.55)' : 'none';
 }
 
-export function computeOutsideCaptionHeight(
-  caption: Pick<CaptionStyle, 'fontSize' | 'maxLines' | 'paddingY'>,
+export function computeOutsideCaptionHeight(metrics: {
+  fontSizePx: number;
+  maxLines: 1 | 2;
+  paddingYPx: number;
+}): number {
+  const lineBlock = Math.ceil(metrics.fontSizePx * 1.3 * metrics.maxLines);
+  return Math.max(20, Math.round(lineBlock + metrics.paddingYPx * 2 + 4));
+}
+
+export function computeOutsideCaptionHeightPx(
+  caption: Pick<CaptionStyle, 'fontSize' | 'fontSizeUnit' | 'maxLines' | 'paddingY' | 'paddingYUnit'>,
+  slotHeightPx: number,
 ): number {
-  const lineBlock = Math.ceil(caption.fontSize * 1.3 * caption.maxLines);
-  return Math.max(20, Math.round(lineBlock + caption.paddingY * 2 + 4));
+  return computeOutsideCaptionHeight({
+    fontSizePx: resolveLengthPx(caption.fontSize, caption.fontSizeUnit, slotHeightPx),
+    paddingYPx: resolveLengthPx(caption.paddingY, caption.paddingYUnit, slotHeightPx),
+    maxLines: caption.maxLines,
+  });
 }
 
 export function formatCaptionLabel(
@@ -199,6 +268,25 @@ function sanitizeRawCss(css: string): string {
   return css.replace(/<\s*\/\s*style/gi, '').replace(/<!--/g, '');
 }
 
+function extractSafeGoogleFontsImport(statement: string): string | null {
+  const match = statement.match(
+    /^@import\s+(?:url\(\s*(?:'([^']+)'|"([^"]+)"|([^)'"\s]+))\s*\)|'([^']+)'|"([^"]+)")[^;]*$/i,
+  );
+  if (!match) return null;
+  const rawUrl = (match[1] ?? match[2] ?? match[3] ?? match[4] ?? match[5] ?? '').trim();
+  if (!rawUrl) return null;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol === 'https:' && parsed.hostname === 'fonts.googleapis.com') {
+      const safeHref = parsed.href.replace(/'/g, '%27');
+      return `@import url('${safeHref}');`;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 function prefixSingleSelector(selector: string, scopeSelector: string): string {
   const trimmed = selector.trim();
   if (!trimmed) return '';
@@ -214,12 +302,11 @@ function prefixSingleSelector(selector: string, scopeSelector: string): string {
   return `${scopeSelector} ${trimmed}`;
 }
 
-/**
- * Prefissa ricorsivamente i selettori CSS all'interno di scopeSelector in modo che
- * le regole custom dell'utente non possano mai alterare la UI dell'editor e restino
- * compatibili con SVG foreignObject in html-to-image.
- */
-export function scopeCssBlock(rawCss: string, scopeSelector: string): string {
+function scopeCssBlockInternal(
+  rawCss: string,
+  scopeSelector: string,
+  importsOut: string[],
+): string {
   const clean = sanitizeRawCss(rawCss)
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .trim();
@@ -229,6 +316,78 @@ export function scopeCssBlock(rawCss: string, scopeSelector: string): string {
   let i = 0;
 
   while (i < clean.length) {
+    while (i < clean.length && /\s/.test(clean[i]!)) i++;
+    if (i >= clean.length) break;
+
+    // Intercetta statement @-rule terminati da ';' (es. @import, @charset, @namespace)
+    // rispettando virgolette e parentesi così i ';' dentro wght@400;700 non troncato l'URL.
+    if (clean[i] === '@') {
+      let j = i;
+      let quote: string | null = null;
+      let parenDepth = 0;
+      let found: ';' | '{' | null = null;
+
+      while (j < clean.length) {
+        const ch = clean[j]!;
+        if (quote) {
+          if (ch === '\\') {
+            j += 2;
+            continue;
+          }
+          if (ch === quote) quote = null;
+        } else {
+          if (ch === "'" || ch === '"') quote = ch;
+          else if (ch === '(') parenDepth++;
+          else if (ch === ')' && parenDepth > 0) parenDepth--;
+          else if (ch === ';' && parenDepth === 0) {
+            found = ';';
+            break;
+          } else if (ch === '{' && parenDepth === 0) {
+            found = '{';
+            break;
+          }
+        }
+        j++;
+      }
+
+      if (found === ';') {
+        const stmt = clean.slice(i, j).trim();
+        const safeImport = extractSafeGoogleFontsImport(stmt);
+        if (safeImport && !importsOut.includes(safeImport)) {
+          importsOut.push(safeImport);
+        }
+        i = j + 1;
+        continue;
+      }
+
+      if (found === null) break;
+
+      const header = clean.slice(i, j).trim();
+      let depth = 1;
+      let k = j + 1;
+      while (k < clean.length && depth > 0) {
+        if (clean[k] === '{') depth++;
+        else if (clean[k] === '}') depth--;
+        k++;
+      }
+      const body = clean.slice(j + 1, k - 1).trim();
+      i = k;
+
+      if (!header || !body) continue;
+      const lowerHeader = header.toLowerCase();
+      if (
+        lowerHeader.startsWith('@media') ||
+        lowerHeader.startsWith('@supports') ||
+        lowerHeader.startsWith('@container')
+      ) {
+        result += `${header} { ${scopeCssBlockInternal(body, scopeSelector, importsOut)} }\n`;
+      } else if (lowerHeader.startsWith('@keyframes')) {
+        result += `${header} { ${body} }\n`;
+      }
+      // Ignora altri at-rule con blocco (@font-face arbitrari, ecc.)
+      continue;
+    }
+
     const braceOpen = clean.indexOf('{', i);
     if (braceOpen === -1) break;
 
@@ -245,17 +404,6 @@ export function scopeCssBlock(rawCss: string, scopeSelector: string): string {
 
     if (!header || !body) continue;
 
-    if (header.startsWith('@')) {
-      const lowerHeader = header.toLowerCase();
-      if (lowerHeader.startsWith('@media') || lowerHeader.startsWith('@supports') || lowerHeader.startsWith('@container')) {
-        result += `${header} { ${scopeCssBlock(body, scopeSelector)} }\n`;
-      } else if (lowerHeader.startsWith('@keyframes')) {
-        result += `${header} { ${body} }\n`;
-      }
-      // Ignora @import/@font-face arbitrari per sicurezza e prevedibilità in export offline
-      continue;
-    }
-
     const prefixedSelectors = header
       .split(',')
       .map((s) => prefixSingleSelector(s, scopeSelector))
@@ -270,13 +418,26 @@ export function scopeCssBlock(rawCss: string, scopeSelector: string): string {
   return result.trim();
 }
 
+/**
+ * Prefissa ricorsivamente i selettori CSS all'interno di scopeSelector in modo che
+ * le regole custom dell'utente non possano mai alterare la UI dell'editor e restino
+ * compatibili con SVG foreignObject in html-to-image.
+ */
+export function scopeCssBlock(rawCss: string, scopeSelector: string): string {
+  const imports: string[] = [];
+  const rules = scopeCssBlockInternal(rawCss, scopeSelector, imports);
+  return [...imports, rules].filter(Boolean).join('\n');
+}
+
 export function buildScopedCss(
   scopeSelector: string,
   globalCustomCss: string,
   slotCssEntries: Array<{ slotId: string; css: string }>,
 ): string {
+  const imports: string[] = [];
   const chunks: string[] = [];
-  const scopedGlobal = scopeCssBlock(globalCustomCss, scopeSelector);
+
+  const scopedGlobal = scopeCssBlockInternal(globalCustomCss, scopeSelector, imports);
   if (scopedGlobal) chunks.push(scopedGlobal);
 
   for (const entry of slotCssEntries) {
@@ -286,7 +447,7 @@ export function buildScopedCss(
     const safeId = entry.slotId.replace(/"/g, '');
     if (raw.includes('{')) {
       const cellScope = `${scopeSelector} [data-slot-cell="${safeId}"]`;
-      const scoped = scopeCssBlock(raw, cellScope);
+      const scoped = scopeCssBlockInternal(raw, cellScope, imports);
       if (scoped) chunks.push(scoped);
     } else {
       // Se l'utente scrive solo dichiarazioni (es. "filter: grayscale(1);"), applica allo slot poster
@@ -295,5 +456,8 @@ export function buildScopedCss(
     }
   }
 
+  if (imports.length > 0) {
+    return [imports.join('\n'), ...chunks].filter(Boolean).join('\n\n');
+  }
   return chunks.join('\n\n');
 }

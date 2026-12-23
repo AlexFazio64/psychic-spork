@@ -23,6 +23,8 @@ export interface BorderRadius {
   bottomLeft: number;
 }
 
+export type SizeUnit = 'pct' | 'px';
+
 export type BorderLineStyle = 'none' | 'solid' | 'dashed' | 'dotted' | 'double';
 
 export interface BorderStyle {
@@ -30,6 +32,7 @@ export interface BorderStyle {
   style: BorderLineStyle;
   color: string;
   radius: BorderRadius;
+  radiusUnit: SizeUnit;
 }
 
 export type BackgroundType = 'solid' | 'transparent' | 'linear-gradient' | 'radial-gradient';
@@ -63,7 +66,7 @@ export interface GridConfig {
 export type CaptionPlacement = 'inside' | 'outside';
 export type CaptionEdge = 'bottom' | 'top';
 export type CaptionAlign = 'left' | 'center' | 'right';
-export type CaptionFontFamily = 'sans' | 'serif' | 'display' | 'mono';
+export type CaptionFontFamily = string;
 export type CaptionFontWeight = 'normal' | 'semibold' | 'bold';
 export type CaptionBgMode = 'gradient' | 'solid' | 'none';
 
@@ -78,22 +81,27 @@ export interface CaptionStyle {
   italic: boolean;
   uppercase: boolean;
   fontSize: number;
+  fontSizeUnit: SizeUnit;
   color: string;
   bgMode: CaptionBgMode;
   bgColor: string;
   bgOpacity: number;
   textShadow: boolean;
   paddingY: number;
+  paddingYUnit: SizeUnit;
   maxLines: 1 | 2;
 }
 
 export interface GlobalStyle {
   background: BackgroundStyle;
   outerPadding: BoxSpacing;
+  outerPaddingUnit: SizeUnit;
   gapX: number;
   gapY: number;
+  gapUnit: SizeUnit;
   slotBackground: BackgroundStyle;
   slotPadding: BoxSpacing;
+  slotPaddingUnit: SizeUnit;
   border: BorderStyle;
   shadow: ShadowPreset;
   opacity: number;
@@ -106,11 +114,13 @@ export interface GlobalStyle {
 export interface SlotStyleOverride {
   slotBackground?: Partial<BackgroundStyle>;
   slotPadding?: Partial<BoxSpacing>;
+  slotPaddingUnit?: SizeUnit;
   border?: {
     width?: number;
     style?: BorderLineStyle;
     color?: string;
     radius?: Partial<BorderRadius>;
+    radiusUnit?: SizeUnit;
   };
   shadow?: ShadowPreset;
   opacity?: number;
@@ -282,13 +292,15 @@ export function createDefaultCaptionStyle(): CaptionStyle {
     fontWeight: 'semibold',
     italic: false,
     uppercase: false,
-    fontSize: 18,
+    fontSize: 3.2,
+    fontSizeUnit: 'pct',
     color: '#f5f2eb',
     bgMode: 'gradient',
     bgColor: '#0a0a0d',
     bgOpacity: 0.84,
     textShadow: true,
-    paddingY: 12,
+    paddingY: 2,
+    paddingYUnit: 'pct',
     maxLines: 2,
   };
 }
@@ -302,9 +314,11 @@ export function createDefaultGlobalStyle(): GlobalStyle {
       gradientTo: '#221f1a',
       gradientAngle: 145,
     },
-    outerPadding: createUniformSpacing(48),
-    gapX: 20,
-    gapY: 20,
+    outerPadding: createUniformSpacing(6),
+    outerPaddingUnit: 'pct',
+    gapX: 3,
+    gapY: 3,
+    gapUnit: 'pct',
     slotBackground: {
       type: 'solid',
       color: '#1a1a1f',
@@ -313,11 +327,13 @@ export function createDefaultGlobalStyle(): GlobalStyle {
       gradientAngle: 180,
     },
     slotPadding: createUniformSpacing(0),
+    slotPaddingUnit: 'pct',
     border: {
       width: 0,
       style: 'solid',
       color: '#e2a43b',
-      radius: createUniformRadius(8),
+      radius: createUniformRadius(1.5),
+      radiusUnit: 'pct',
     },
     shadow: 'soft',
     opacity: 1,

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isKnownFontId } from './fonts.ts';
 import {
   createDefaultCaptionStyle,
   createDefaultGlobalStyle,
@@ -6,6 +7,8 @@ import {
   type CaptionBgMode,
   type Project,
 } from './types.ts';
+
+const sizeUnitSchema = z.enum(['pct', 'px']);
 
 const boxSpacingSchema = z.object({
   top: z.number().finite().min(0).max(2000),
@@ -28,6 +31,7 @@ const borderStyleSchema = z.object({
   style: borderLineStyleSchema,
   color: z.string().max(120),
   radius: borderRadiusSchema,
+  radiusUnit: sizeUnitSchema.default('px'),
 });
 
 const backgroundStyleSchema = z.object({
@@ -95,12 +99,14 @@ const CAPTION_KEYS = [
   'italic',
   'uppercase',
   'fontSize',
+  'fontSizeUnit',
   'color',
   'bgMode',
   'bgColor',
   'bgOpacity',
   'textShadow',
   'paddingY',
+  'paddingYUnit',
   'maxLines',
 ] as const;
 
@@ -144,6 +150,20 @@ function migrateCaptionInput(input: unknown, partial: boolean): unknown {
     }
   }
 
+  // Retrocompatibilità: i progetti salvati senza campi *Unit usavano valori in px
+  if (!partial) {
+    if (src.fontSize !== undefined && src.fontSizeUnit === undefined) {
+      out.fontSizeUnit = 'px';
+    }
+    if (src.paddingY !== undefined && src.paddingYUnit === undefined) {
+      out.paddingYUnit = 'px';
+    }
+  }
+
+  if (typeof out.fontFamily === 'string' && !isKnownFontId(out.fontFamily)) {
+    out.fontFamily = 'sans';
+  }
+
   return out;
 }
 
@@ -153,17 +173,19 @@ const baseCaptionStyleSchema = z.object({
   placement: z.enum(['inside', 'outside']),
   edge: z.enum(['bottom', 'top']),
   align: z.enum(['left', 'center', 'right']),
-  fontFamily: z.enum(['sans', 'serif', 'display', 'mono']),
+  fontFamily: z.string().refine(isKnownFontId, { message: 'Font non supportato' }),
   fontWeight: z.enum(['normal', 'semibold', 'bold']),
   italic: z.boolean(),
   uppercase: z.boolean(),
-  fontSize: z.number().finite().min(8).max(240),
+  fontSize: z.number().finite().min(0.5).max(240),
+  fontSizeUnit: sizeUnitSchema,
   color: z.string().max(120),
   bgMode: z.enum(['gradient', 'solid', 'none']),
   bgColor: z.string().max(120),
   bgOpacity: z.number().finite().min(0).max(1),
   textShadow: z.boolean(),
   paddingY: z.number().finite().min(0).max(120),
+  paddingYUnit: sizeUnitSchema,
   maxLines: z.union([z.literal(1), z.literal(2)]),
 });
 
@@ -192,10 +214,13 @@ const gridConfigSchema = z.object({
 const globalStyleSchema = z.object({
   background: backgroundStyleSchema,
   outerPadding: boxSpacingSchema,
+  outerPaddingUnit: sizeUnitSchema.default('px'),
   gapX: z.number().finite().min(0).max(500),
   gapY: z.number().finite().min(0).max(500),
+  gapUnit: sizeUnitSchema.default('px'),
   slotBackground: backgroundStyleSchema,
   slotPadding: boxSpacingSchema,
+  slotPaddingUnit: sizeUnitSchema.default('px'),
   border: borderStyleSchema,
   shadow: shadowPresetSchema,
   opacity: z.number().finite().min(0).max(1),
@@ -208,12 +233,14 @@ const globalStyleSchema = z.object({
 const slotStyleOverrideSchema = z.object({
   slotBackground: backgroundStyleSchema.partial().optional(),
   slotPadding: boxSpacingSchema.partial().optional(),
+  slotPaddingUnit: sizeUnitSchema.optional(),
   border: z
     .object({
       width: z.number().finite().min(0).max(200).optional(),
       style: borderLineStyleSchema.optional(),
       color: z.string().max(120).optional(),
       radius: borderRadiusSchema.partial().optional(),
+      radiusUnit: sizeUnitSchema.optional(),
     })
     .optional(),
   shadow: shadowPresetSchema.optional(),

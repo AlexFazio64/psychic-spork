@@ -3,7 +3,6 @@ import {
   Copy,
   Download,
   FileJson,
-  Film,
   FolderPlus,
   Maximize2,
   Menu,
@@ -24,6 +23,7 @@ import {
   triggerTextDownload,
 } from '../storage/projectIo.ts';
 import { formatBytes } from '../storage/indexedDb.ts';
+import { BrandLogo } from './BrandLogo.tsx';
 import { TmdbAttribution } from './TmdbAttribution.tsx';
 
 interface TopBarProps {
@@ -186,10 +186,8 @@ export function TopBar({
         {/* Desktop header */}
         <div className="topbar-left">
           <div className="brand">
-            <span className="brand-mark" aria-hidden="true">
-              <Film size={16} />
-            </span>
-            <h1 className="brand-title">Poster Collage Studio</h1>
+            <BrandLogo size={28} />
+            <h1 className="brand-title">PosterGrid</h1>
           </div>
 
           <div className="project-select-wrap">
@@ -347,10 +345,8 @@ export function TopBar({
           <div className="drawer-sheet">
             <div className="drawer-header">
               <div className="inline-row" style={{ gap: 8 }}>
-                <span className="brand-mark" aria-hidden="true">
-                  <Film size={16} />
-                </span>
-                <span style={{ fontWeight: 600, fontSize: 14 }}>Poster Collage Studio</span>
+                <BrandLogo size={26} />
+                <span style={{ fontWeight: 700, fontSize: 15, letterSpacing: '-0.02em' }}>PosterGrid</span>
               </div>
               <button
                 type="button"
