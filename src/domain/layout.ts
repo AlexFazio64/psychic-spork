@@ -281,6 +281,30 @@ export function computeGridMetrics(
   };
 }
 
+export function computeLastRowOffsetPx(
+  itemCount: number,
+  cols: number,
+  slotWidth: number,
+  gapXPx: number,
+  align: 'start' | 'center' | 'end' = 'start',
+): { lastRowStartIndex: number; offsetPx: number } {
+  const safeCols = Math.max(1, Math.round(cols));
+  if (itemCount <= 0 || align === 'start') {
+    return { lastRowStartIndex: itemCount, offsetPx: 0 };
+  }
+  const remainder = itemCount % safeCols;
+  if (remainder === 0) {
+    return { lastRowStartIndex: itemCount, offsetPx: 0 };
+  }
+  const missing = safeCols - remainder;
+  const shiftUnit = slotWidth + gapXPx;
+  const offsetPx = align === 'center' ? (missing * shiftUnit) / 2 : missing * shiftUnit;
+  return {
+    lastRowStartIndex: itemCount - remainder,
+    offsetPx,
+  };
+}
+
 export const CANVAS_PRESETS: Array<{ label: string; width: number; height: number; ratio: string }> = [
   { label: '4K Landscape (16:9)', width: 3840, height: 2160, ratio: '16:9' },
   { label: 'Full HD (16:9)', width: 1920, height: 1080, ratio: '16:9' },

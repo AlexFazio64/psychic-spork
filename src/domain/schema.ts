@@ -209,6 +209,7 @@ const gridConfigSchema = z.object({
   slotHeight: z.number().finite().min(40).max(8192),
   targetAspectRatio: z.string().min(1).max(32),
   slotAspectRatio: z.string().min(1).max(32),
+  lastRowAlign: z.enum(['start', 'center', 'end']).default('start'),
 });
 
 const globalStyleSchema = z.object({
@@ -277,6 +278,7 @@ const tmdbMovieRefSchema = z.object({
   originalLanguage: z.string().max(16),
   posterPath: z.string().max(512).nullable().optional(),
   backdropPath: z.string().max(512).nullable().optional(),
+  runtime: z.number().int().min(0).max(10000).nullable().optional(),
 });
 
 const slotItemSchema = z.object({

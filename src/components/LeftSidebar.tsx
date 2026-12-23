@@ -3,6 +3,7 @@ import {
   AlertCircle,
   ArrowDown,
   ArrowUp,
+  ArrowUpDown,
   Copy,
   ExternalLink,
   GripVertical,
@@ -13,11 +14,14 @@ import {
   Plus,
   RotateCcw,
   Search,
+  Shuffle,
   Trash2,
+  Undo2,
   Upload,
 } from 'lucide-react';
-import { TMDB_API_SETTINGS_URL, buildTmdbImageUrl, searchMovies } from '../api/tmdb.ts';
+import { TMDB_API_SETTINGS_URL, buildTmdbImageUrl, getMovieRuntime, searchMovies } from '../api/tmdb.ts';
 import { getBatchCounts } from '../domain/batch.ts';
+import { extractDominantColor, hslToSortScore } from '../domain/colorSort.ts';
 import {
   createDefaultSlotFilter,
   filterSlots,
@@ -28,6 +32,11 @@ import {
   type SlotOverrideFilter,
   type SlotStatusFilter,
 } from '../domain/slotFilter.ts';
+import {
+  sortSlots,
+  type SlotSortDirection,
+  type SlotSortKey,
+} from '../domain/sortSlots.ts';
 import { createEmptySlot, type TmdbSearchCandidate } from '../domain/types.ts';
 import { useStudio } from '../state/studioContext.tsx';
 import { BatchPanel } from './BatchPanel.tsx';
@@ -64,6 +73,7 @@ export function LeftSidebar({
     state,
     localAssetUrls,
     dispatch,
+    notify,
     openImagePickerForSlot,
     addPlaceholderSlot,
   } = useStudio();
@@ -73,6 +83,9 @@ export function LeftSidebar({
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [listFilter, setListFilter] = useState<SlotFilterOptions>(() => createDefaultSlotFilter());
+  const [sortKey, setSortKey] = useState<SlotSortKey>('release-year');
+  const [sortDir, setSortDir] = useState<SlotSortDirection>('asc');
+  const [sortingBusy, setSortingBusy] = useState(false);
 
   const [dragState, setDragState] = useState<{
     slotId: string;
@@ -373,6 +386,108 @@ export function LeftSidebar({
     return slot.image.url || null;
   };
 
+  const handleShuffleSlots = () => {
+    if (state.project.items.length <= 1) return;
+    dispatch({ type: 'SHUFFLE_SLOTS' });
+    notify('Posizione degli slot mescolata. Usa "Annulla" per ripristinare.', 'info');
+  };
+
+  const handleSortSlots = async () => {
+    const items = state.project.items;
+    if (items.length <= 1 || sortingBusy) return;
+
+    setSortingBusy(true);
+    try {
+      let workingItems = items;
+      let colorScores: Record<string, number | null> | undefined;
+
+      if (sortKey === 'runtime') {
+        const missingIds = Array.from(
+          new Set(
+            items
+              .filter(
+                (item) =>
+                  item.tmdb &&
+                  (item.tmdb.runtime === undefined || item.tmdb.runtime === null),
+              )
+              .map((item) => item.tmdb!.id),
+          ),
+        );
+
+        if (missingIds.length > 0 && hasApiKey) {
+          notify(`Recupero durata di ${missingIds.length} film da TMDB…`, 'info');
+          const fetched: Record<number, number | null> = {};
+          for (const id of missingIds) {
+            try {
+              fetched[id] = await getMovieRuntime(id, state.settings);
+            } catch {
+              fetched[id] = null;
+            }
+          }
+          dispatch({ type: 'UPDATE_MOVIE_RUNTIMES', runtimes: fetched });
+          workingItems = items.map((item) => {
+            if (!item.tmdb || !(item.tmdb.id in fetched)) return item;
+            return {
+              ...item,
+              tmdb: { ...item.tmdb, runtime: fetched[item.tmdb.id] ?? null },
+            };
+          });
+        } else if (missingIds.length > 0 && !hasApiKey) {
+          notify(
+            'Chiave TMDB non configurata: i film senza durata salvata resteranno in fondo.',
+            'warn',
+          );
+        }
+      } else if (sortKey === 'dominant-color') {
+        notify('Analisi colore dominante delle locandine…', 'info');
+        colorScores = {};
+        let skipped = 0;
+        for (const item of items) {
+          let src: string | null = null;
+          if (item.image?.kind === 'local') {
+            src =
+              (item.image.localAssetId && localAssetUrls[item.image.localAssetId]) ||
+              item.image.embeddedDataUrl ||
+              null;
+          } else if (item.image?.kind === 'tmdb' && item.image.filePath) {
+            src = buildTmdbImageUrl(item.image.filePath, 'w185');
+          } else if (item.image?.url) {
+            src = item.image.url;
+          }
+          if (!src) {
+            colorScores[item.slotId] = null;
+            skipped++;
+            continue;
+          }
+          const hsl = await extractDominantColor(src, item.image?.kind !== 'local');
+          if (!hsl) {
+            colorScores[item.slotId] = null;
+            skipped++;
+          } else {
+            colorScores[item.slotId] = hslToSortScore(hsl);
+          }
+        }
+        if (skipped > 0) {
+          notify(
+            `Ordinato per colore (${skipped} slot senza immagine o CORS in fondo).`,
+            'warn',
+          );
+        }
+      }
+
+      const nextSorted = sortSlots(workingItems, sortKey, sortDir, colorScores);
+      dispatch({
+        type: 'SET_ITEMS_ORDER',
+        orderedIds: nextSorted.map((s) => s.slotId),
+      });
+      if (sortKey !== 'dominant-color') {
+        notify('Lista slot ordinata. Usa "Annulla" per ripristinare.', 'ok');
+      }
+    } finally {
+      setSortingBusy(false);
+    }
+  };
+
   return (
     <aside className="sidebar" aria-label="Pannello film e coda">
       <div className="panel-tabs" role="tablist">
@@ -542,6 +657,69 @@ export function LeftSidebar({
                 <span>Slot vuoto</span>
               </button>
             </div>
+
+            {state.project.items.length > 1 && (
+              <div className="slot-order-bar" aria-label="Ordinamento e mescolamento slot">
+                <div className="slot-order-row">
+                  <select
+                    className="select"
+                    aria-label="Criterio ordinamento slot"
+                    value={sortKey}
+                    disabled={sortingBusy}
+                    onChange={(e) => setSortKey(e.target.value as SlotSortKey)}
+                  >
+                    <option value="release-year">Data di uscita</option>
+                    <option value="title">Alfabetico (titolo)</option>
+                    <option value="original-title">Titolo originale</option>
+                    <option value="runtime">Durata (min)</option>
+                    <option value="dominant-color">Colore dominante</option>
+                  </select>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    title={sortDir === 'asc' ? 'Ordine crescente' : 'Ordine decrescente'}
+                    aria-label={sortDir === 'asc' ? 'Inverti in decrescente' : 'Inverti in crescente'}
+                    disabled={sortingBusy}
+                    onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+                  >
+                    {sortDir === 'asc' ? '↑' : '↓'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={sortingBusy}
+                    onClick={() => void handleSortSlots()}
+                  >
+                    <ArrowUpDown size={13} />
+                    <span>{sortingBusy ? '…' : 'Ordina'}</span>
+                  </button>
+                </div>
+                <div className="inline-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={sortingBusy}
+                    onClick={handleShuffleSlots}
+                  >
+                    <Shuffle size={13} />
+                    <span>Mescola</span>
+                  </button>
+                  {state.previousItemsOrder && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => {
+                        dispatch({ type: 'UNDO_ITEMS_ORDER' });
+                        notify('Ordine precedente ripristinato.', 'info');
+                      }}
+                    >
+                      <Undo2 size={13} />
+                      <span>Annulla ordine</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
 
             {state.project.items.length > 0 && (
               <div className="slot-filter-bar" role="search" aria-label="Filtri lista slot">

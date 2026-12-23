@@ -21,3 +21,22 @@ export function moveSlotToIndex<T>(
   next.splice(clampedTarget, 0, moved);
   return next;
 }
+
+/**
+ * Mescola casualmente gli elementi usando l'algoritmo Fisher-Yates.
+ * Restituisce un nuovo array senza mutare quello sorgente.
+ */
+export function shuffleSlots<T>(
+  items: readonly T[],
+  rng: () => number = Math.random,
+): T[] {
+  const next = [...items];
+  if (next.length <= 1) return next;
+  for (let i = next.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = next[i]!;
+    next[i] = next[j]!;
+    next[j] = tmp;
+  }
+  return next;
+}

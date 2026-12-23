@@ -10,7 +10,7 @@ import React, {
 } from 'react';
 import { transitionBatchRow } from '../domain/batch.ts';
 import { computeGridMetrics, type GridMetrics } from '../domain/layout.ts';
-import { moveSlotToIndex } from '../domain/reorder.ts';
+import { moveSlotToIndex, shuffleSlots } from '../domain/reorder.ts';
 import {
   createDefaultGlobalStyle,
   createDefaultProject,
@@ -43,6 +43,7 @@ interface StudioState {
   projectsIndex: ProjectsIndex;
   project: Project;
   selectedSlotId: string | null;
+  previousItemsOrder: string[] | null;
   zoom: number; // 0 = auto-fit preview
   toast: { message: string; tone: 'ok' | 'warn' | 'danger' | 'info' } | null;
 }
@@ -69,6 +70,10 @@ type StudioAction =
   | { type: 'MOVE_SLOT_BY'; slotId: string; delta: -1 | 1 }
   | { type: 'MOVE_SLOT_TO_INDEX'; fromIndex: number; toIndex: number }
   | { type: 'SWAP_SLOTS'; slotAId: string; slotBId: string }
+  | { type: 'SHUFFLE_SLOTS' }
+  | { type: 'SET_ITEMS_ORDER'; orderedIds: string[] }
+  | { type: 'UNDO_ITEMS_ORDER' }
+  | { type: 'UPDATE_MOVIE_RUNTIMES'; runtimes: Record<number, number | null> }
   | { type: 'ADD_BATCH_ROWS'; rows: BatchRow[] }
   | {
       type: 'UPDATE_BATCH_ROW';
@@ -92,6 +97,7 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
         project: action.project,
         projectsIndex: action.index ?? state.projectsIndex,
         selectedSlotId: action.project.items[0]?.slotId ?? null,
+        previousItemsOrder: null,
       };
     case 'SET_PROJECTS_INDEX':
       return {
@@ -301,6 +307,76 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
         project: touch({ ...state.project, items }),
       };
     }
+    case 'SHUFFLE_SLOTS': {
+      if (state.project.items.length <= 1) return state;
+      const previousItemsOrder = state.project.items.map((i) => i.slotId);
+      const items = shuffleSlots(state.project.items);
+      return {
+        ...state,
+        project: touch({ ...state.project, items }),
+        previousItemsOrder,
+      };
+    }
+    case 'SET_ITEMS_ORDER': {
+      const byId = new Map(state.project.items.map((item) => [item.slotId, item]));
+      const nextItems: SlotItem[] = [];
+      for (const id of action.orderedIds) {
+        const found = byId.get(id);
+        if (found) {
+          nextItems.push(found);
+          byId.delete(id);
+        }
+      }
+      for (const remaining of byId.values()) {
+        nextItems.push(remaining);
+      }
+      const changed = nextItems.some((item, idx) => item.slotId !== state.project.items[idx]?.slotId);
+      if (!changed) return state;
+      return {
+        ...state,
+        project: touch({ ...state.project, items: nextItems }),
+        previousItemsOrder: state.project.items.map((i) => i.slotId),
+      };
+    }
+    case 'UNDO_ITEMS_ORDER': {
+      if (!state.previousItemsOrder) return state;
+      const byId = new Map(state.project.items.map((item) => [item.slotId, item]));
+      const restored: SlotItem[] = [];
+      for (const id of state.previousItemsOrder) {
+        const found = byId.get(id);
+        if (found) {
+          restored.push(found);
+          byId.delete(id);
+        }
+      }
+      for (const remaining of byId.values()) {
+        restored.push(remaining);
+      }
+      return {
+        ...state,
+        project: touch({ ...state.project, items: restored }),
+        previousItemsOrder: null,
+      };
+    }
+    case 'UPDATE_MOVIE_RUNTIMES': {
+      let anyChanged = false;
+      const nextItems = state.project.items.map((item) => {
+        if (!item.tmdb) return item;
+        if (!(item.tmdb.id in action.runtimes)) return item;
+        const nextRuntime = action.runtimes[item.tmdb.id] ?? null;
+        if (item.tmdb.runtime === nextRuntime) return item;
+        anyChanged = true;
+        return {
+          ...item,
+          tmdb: { ...item.tmdb, runtime: nextRuntime },
+        };
+      });
+      if (!anyChanged) return state;
+      return {
+        ...state,
+        project: touch({ ...state.project, items: nextItems }),
+      };
+    }
     case 'ADD_BATCH_ROWS':
       return {
         ...state,
@@ -367,6 +443,7 @@ function initState(): StudioState {
     projectsIndex: index,
     project: activeProject,
     selectedSlotId: isMobile ? null : (activeProject.items[0]?.slotId ?? null),
+    previousItemsOrder: null,
     zoom: 0,
     toast: null,
   };
