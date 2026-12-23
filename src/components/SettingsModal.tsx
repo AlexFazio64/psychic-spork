@@ -15,6 +15,7 @@ import {
   pruneUnusedLocalAssets,
 } from '../storage/indexedDb.ts';
 import { loadAllReferencedLocalAssetIds } from '../storage/localStore.ts';
+import { NumericField } from './NumericField.tsx';
 
 interface SettingsModalProps {
   open: boolean;
@@ -290,22 +291,15 @@ export function SettingsModal({ open, initialTab = 'api', onClose }: SettingsMod
                       <option value="original">Originale (massima qualità)</option>
                     </select>
                   </label>
-                  <label className="field">
-                    <span className="field-label">Scadenza cache (giorni)</span>
-                    <input
-                      className="input"
-                      type="number"
-                      min={1}
-                      max={180}
-                      value={draft.cacheTtlDays}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          cacheTtlDays: Math.min(180, Math.max(1, Number(e.target.value) || 7)),
-                        })
-                      }
-                    />
-                  </label>
+                  <NumericField
+                    label="Scadenza cache"
+                    value={draft.cacheTtlDays}
+                    min={1}
+                    max={180}
+                    unitSuffix=" gg"
+                    ariaLabel="Scadenza cache in giorni"
+                    onCommit={(cacheTtlDays) => setDraft({ ...draft, cacheTtlDays })}
+                  />
                 </div>
               </>
             )}

@@ -10,8 +10,9 @@ import {
   Paintbrush,
   RotateCcw,
 } from 'lucide-react';
+import { GOOGLE_FONT_GROUPS } from '../domain/fonts.ts';
 import { CANVAS_PRESETS } from '../domain/layout.ts';
-import { hasStyleOverride, resolveSlotStyle } from '../domain/styles.ts';
+import { convertUnitValue, hasStyleOverride, resolveSlotStyle } from '../domain/styles.ts';
 import {
   createUniformRadius,
   createUniformSpacing,
@@ -22,9 +23,11 @@ import {
   type CaptionStyle,
   type ObjectFitMode,
   type ShadowPreset,
+  type SizeUnit,
   type SizingMode,
 } from '../domain/types.ts';
 import { useStudio } from '../state/studioContext.tsx';
+import { NumericField, NumericInput, UnitSwitch } from './NumericField.tsx';
 
 export type InspectorTab = 'grid' | 'style' | 'css';
 
@@ -68,7 +71,7 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
   const { grid, globalStyle } = state.project;
   const effectiveScope = scope === 'slot' && selectedSlot ? 'slot' : 'global';
   const resolvedSelected = selectedSlot
-    ? resolveSlotStyle(globalStyle, selectedSlot.styleOverride)
+    ? resolveSlotStyle(globalStyle, selectedSlot.styleOverride, metrics.slotHeight)
     : null;
   const slotHasOverride = selectedSlot ? hasStyleOverride(selectedSlot.styleOverride) : false;
 
@@ -102,6 +105,10 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
     effectiveScope === 'slot' && resolvedSelected
       ? resolvedSelected.slotPadding
       : globalStyle.slotPadding;
+  const activeSlotPadUnit: SizeUnit =
+    effectiveScope === 'slot' && resolvedSelected
+      ? resolvedSelected.slotPaddingUnit
+      : globalStyle.slotPaddingUnit;
   const activeBorder =
     effectiveScope === 'slot' && resolvedSelected ? resolvedSelected.border : globalStyle.border;
   const activeShadow =
@@ -259,116 +266,82 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
 
               {grid.sizingMode !== 'auto-fit' && (
                 <div className="row-2">
-                  <label className="field">
-                    <span className="field-label">Colonne</span>
-                    <input
-                      className="input"
-                      type="number"
-                      min={1}
-                      max={40}
-                      value={grid.columns}
-                      onChange={(e) =>
-                        dispatch({
-                          type: 'UPDATE_GRID',
-                          patch: { columns: Math.max(1, Number(e.target.value) || 1) },
-                        })
-                      }
-                    />
-                  </label>
-                  <label className="field">
-                    <span className="field-label">Righe</span>
-                    <input
-                      className="input"
-                      type="number"
-                      min={1}
-                      max={40}
-                      value={grid.rows}
-                      onChange={(e) =>
-                        dispatch({
-                          type: 'UPDATE_GRID',
-                          patch: { rows: Math.max(1, Number(e.target.value) || 1) },
-                        })
-                      }
-                    />
-                  </label>
+                  <NumericField
+                    label="Colonne"
+                    value={grid.columns}
+                    min={1}
+                    max={40}
+                    onCommit={(columns) =>
+                      dispatch({ type: 'UPDATE_GRID', patch: { columns } })
+                    }
+                  />
+                  <NumericField
+                    label="Righe"
+                    value={grid.rows}
+                    min={1}
+                    max={40}
+                    onCommit={(rows) =>
+                      dispatch({ type: 'UPDATE_GRID', patch: { rows } })
+                    }
+                  />
                 </div>
               )}
 
               {grid.sizingMode !== 'fixed-slot' && (
                 <div className="row-2">
-                  <label className="field">
-                    <span className="field-label">Canvas L (px)</span>
-                    <input
-                      className="input"
-                      type="number"
-                      min={100}
-                      max={16384}
-                      value={grid.canvasWidth}
-                      onChange={(e) =>
-                        dispatch({
-                          type: 'UPDATE_GRID',
-                          patch: { canvasWidth: Number(e.target.value) || 100 },
-                        })
-                      }
-                    />
-                  </label>
-                  <label className="field">
-                    <span className="field-label">Canvas H (px)</span>
-                    <input
-                      className="input"
-                      type="number"
-                      min={100}
-                      max={16384}
-                      value={grid.canvasHeight}
-                      onChange={(e) =>
-                        dispatch({
-                          type: 'UPDATE_GRID',
-                          patch: { canvasHeight: Number(e.target.value) || 100 },
-                        })
-                      }
-                    />
-                  </label>
+                  <NumericField
+                    label="Canvas L"
+                    value={grid.canvasWidth}
+                    min={100}
+                    max={16384}
+                    step={10}
+                    unitSuffix="px"
+                    onCommit={(canvasWidth) =>
+                      dispatch({ type: 'UPDATE_GRID', patch: { canvasWidth } })
+                    }
+                  />
+                  <NumericField
+                    label="Canvas H"
+                    value={grid.canvasHeight}
+                    min={100}
+                    max={16384}
+                    step={10}
+                    unitSuffix="px"
+                    onCommit={(canvasHeight) =>
+                      dispatch({ type: 'UPDATE_GRID', patch: { canvasHeight } })
+                    }
+                  />
                 </div>
               )}
 
               {grid.sizingMode === 'fixed-slot' && (
                 <>
                   <div className="row-2">
-                    <label className="field">
-                      <span className="field-label">Slot L (px)</span>
-                      <input
-                        className="input"
-                        type="number"
-                        min={40}
-                        max={8192}
-                        value={grid.slotWidth}
-                        onChange={(e) =>
-                          dispatch({
-                            type: 'UPDATE_GRID',
-                            patch: { slotWidth: Number(e.target.value) || 40 },
-                          })
-                        }
-                      />
-                    </label>
-                    <label className="field">
-                      <span className="field-label">Slot H (px)</span>
-                      <input
-                        className="input"
-                        type="number"
-                        min={40}
-                        max={8192}
-                        value={grid.slotHeight}
-                        onChange={(e) =>
-                          dispatch({
-                            type: 'UPDATE_GRID',
-                            patch: {
-                              slotHeight: Number(e.target.value) || 40,
-                              slotAspectRatio: 'auto',
-                            },
-                          })
-                        }
-                      />
-                    </label>
+                    <NumericField
+                      label="Slot L"
+                      value={grid.slotWidth}
+                      min={40}
+                      max={8192}
+                      step={10}
+                      unitSuffix="px"
+                      onCommit={(slotWidth) =>
+                        dispatch({ type: 'UPDATE_GRID', patch: { slotWidth } })
+                      }
+                    />
+                    <NumericField
+                      label="Slot H"
+                      value={grid.slotHeight}
+                      min={40}
+                      max={8192}
+                      step={10}
+                      unitSuffix="px"
+                      onCommit={(slotHeight) =>
+                        dispatch({
+                          type: 'UPDATE_GRID',
+                          patch: { slotHeight, slotAspectRatio: 'auto' },
+                        })
+                      }
+                    />
                   </div>
                   <div className="field">
                     <span className="field-label">Aspect ratio slot rapido</span>
@@ -376,6 +349,7 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
                       {['2:3', '4:5', '1:1', '16:9', 'auto'].map((r) => (
                         <button
                           key={r}
+                          type="button"
                           className={`chip-btn ${grid.slotAspectRatio === r ? 'active' : ''}`}
                           onClick={() => dispatch({ type: 'UPDATE_GRID', patch: { slotAspectRatio: r } })}
                         >
@@ -390,75 +364,146 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
 
             <section className="section">
               <h3 className="section-title">Spaziatura e sfondo canvas</h3>
-              <div className="row-2">
-                <label className="field">
-                  <span className="field-label">Gap orizzontale (px)</span>
-                  <input
-                    className="input"
-                    type="number"
-                    min={0}
-                    max={500}
+
+              <div className="field">
+                <div className="field-label">
+                  <span className="field-label-text">
+                    <span>Gap griglia</span>
+                    <span className="field-range">
+                      0–{globalStyle.gapUnit === 'pct' ? '50%' : '500px'}
+                    </span>
+                  </span>
+                  <UnitSwitch
+                    unit={globalStyle.gapUnit}
+                    ariaLabel="Unità gap griglia"
+                    onChange={(nextUnit) => {
+                      const maxVal = nextUnit === 'pct' ? 50 : 500;
+                      const gapX = Math.min(
+                        maxVal,
+                        convertUnitValue(
+                          globalStyle.gapX,
+                          globalStyle.gapUnit,
+                          nextUnit,
+                          metrics.slotHeight,
+                        ),
+                      );
+                      const gapY = Math.min(
+                        maxVal,
+                        convertUnitValue(
+                          globalStyle.gapY,
+                          globalStyle.gapUnit,
+                          nextUnit,
+                          metrics.slotHeight,
+                        ),
+                      );
+                      dispatch({
+                        type: 'UPDATE_GLOBAL_STYLE',
+                        patch: { gapUnit: nextUnit, gapX, gapY },
+                      });
+                    }}
+                  />
+                </div>
+                <div className="row-2">
+                  <NumericField
+                    label="Orizzontale"
                     value={globalStyle.gapX}
-                    onChange={(e) =>
-                      dispatch({
-                        type: 'UPDATE_GLOBAL_STYLE',
-                        patch: { gapX: Math.max(0, Number(e.target.value) || 0) },
-                      })
-                    }
-                  />
-                </label>
-                <label className="field">
-                  <span className="field-label">Gap verticale (px)</span>
-                  <input
-                    className="input"
-                    type="number"
                     min={0}
-                    max={500}
-                    value={globalStyle.gapY}
-                    onChange={(e) =>
-                      dispatch({
-                        type: 'UPDATE_GLOBAL_STYLE',
-                        patch: { gapY: Math.max(0, Number(e.target.value) || 0) },
-                      })
+                    max={globalStyle.gapUnit === 'pct' ? 50 : 500}
+                    step={globalStyle.gapUnit === 'pct' ? 0.5 : 1}
+                    allowFloat={globalStyle.gapUnit === 'pct'}
+                    unitSuffix={globalStyle.gapUnit === 'pct' ? '%' : 'px'}
+                    ariaLabel="Gap orizzontale"
+                    onCommit={(gapX) =>
+                      dispatch({ type: 'UPDATE_GLOBAL_STYLE', patch: { gapX } })
                     }
                   />
-                </label>
+                  <NumericField
+                    label="Verticale"
+                    value={globalStyle.gapY}
+                    min={0}
+                    max={globalStyle.gapUnit === 'pct' ? 50 : 500}
+                    step={globalStyle.gapUnit === 'pct' ? 0.5 : 1}
+                    allowFloat={globalStyle.gapUnit === 'pct'}
+                    unitSuffix={globalStyle.gapUnit === 'pct' ? '%' : 'px'}
+                    ariaLabel="Gap verticale"
+                    onCommit={(gapY) =>
+                      dispatch({ type: 'UPDATE_GLOBAL_STYLE', patch: { gapY } })
+                    }
+                  />
+                </div>
               </div>
 
-              <label className="field">
-                <span className="field-label">
-                  <span>Margine esterno (px)</span>
-                  <button
-                    className="btn btn-ghost btn-sm"
-                    style={{ height: 18, padding: '0 4px', fontSize: 10.5 }}
-                    onClick={() =>
-                      dispatch({
-                        type: 'UPDATE_GLOBAL_STYLE',
-                        patch: { outerPadding: createUniformSpacing(globalStyle.outerPadding.top) },
-                      })
-                    }
-                  >
-                    Uniforma
-                  </button>
-                </span>
+              <div className="field">
+                <div className="field-label">
+                  <span className="field-label-text">
+                    <span>Margine esterno</span>
+                    <span className="field-range">
+                      0–{globalStyle.outerPaddingUnit === 'pct' ? '100%' : '1000px'}
+                    </span>
+                  </span>
+                  <div className="inline-row" style={{ gap: 4 }}>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      style={{ height: 20, padding: '0 5px', fontSize: 10.5 }}
+                      onClick={() =>
+                        dispatch({
+                          type: 'UPDATE_GLOBAL_STYLE',
+                          patch: { outerPadding: createUniformSpacing(globalStyle.outerPadding.top) },
+                        })
+                      }
+                    >
+                      Uniforma
+                    </button>
+                    <UnitSwitch
+                      unit={globalStyle.outerPaddingUnit}
+                      ariaLabel="Unità margine esterno"
+                      onChange={(nextUnit) => {
+                        const maxVal = nextUnit === 'pct' ? 100 : 1000;
+                        const convertSide = (v: number) =>
+                          Math.min(
+                            maxVal,
+                            convertUnitValue(
+                              v,
+                              globalStyle.outerPaddingUnit,
+                              nextUnit,
+                              metrics.slotHeight,
+                            ),
+                          );
+                        dispatch({
+                          type: 'UPDATE_GLOBAL_STYLE',
+                          patch: {
+                            outerPaddingUnit: nextUnit,
+                            outerPadding: {
+                              top: convertSide(globalStyle.outerPadding.top),
+                              right: convertSide(globalStyle.outerPadding.right),
+                              bottom: convertSide(globalStyle.outerPadding.bottom),
+                              left: convertSide(globalStyle.outerPadding.left),
+                            },
+                          },
+                        });
+                      }}
+                    />
+                  </div>
+                </div>
                 <div className="row-4">
                   {(['top', 'right', 'bottom', 'left'] as const).map((side) => (
-                    <input
+                    <NumericInput
                       key={side}
-                      className="input"
-                      type="number"
-                      min={0}
-                      max={1000}
-                      title={side}
-                      aria-label={`Padding canvas ${side}`}
                       value={globalStyle.outerPadding[side]}
-                      onChange={(e) =>
+                      min={0}
+                      max={globalStyle.outerPaddingUnit === 'pct' ? 100 : 1000}
+                      step={globalStyle.outerPaddingUnit === 'pct' ? 0.5 : 1}
+                      allowFloat={globalStyle.outerPaddingUnit === 'pct'}
+                      title={side}
+                      ariaLabel={`Padding canvas ${side}`}
+                      onCommit={(val) =>
                         dispatch({
                           type: 'UPDATE_GLOBAL_STYLE',
                           patch: {
                             outerPadding: {
                               ...globalStyle.outerPadding,
-                              [side]: Math.max(0, Number(e.target.value) || 0),
+                              [side]: val,
                             },
                           },
                         })
@@ -466,7 +511,7 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
                     />
                   ))}
                 </div>
-              </label>
+              </div>
 
               <div className="field">
                 <span className="field-label">Sfondo collage</span>
@@ -636,24 +681,65 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
                 </div>
               )}
 
-              <label className="field">
-                <span className="field-label">Padding interno T / R / B / L (px)</span>
+              <div className="field">
+                <div className="field-label">
+                  <span className="field-label-text">
+                    <span>Padding interno</span>
+                    <span className="field-range">
+                      0–{activeSlotPadUnit === 'pct' ? '45%' : '400px'}
+                    </span>
+                  </span>
+                  <UnitSwitch
+                    unit={activeSlotPadUnit}
+                    ariaLabel="Unità padding interno slot"
+                    onChange={(nextUnit) => {
+                      const maxVal = nextUnit === 'pct' ? 45 : 400;
+                      const conv = (v: number) =>
+                        Math.min(
+                          maxVal,
+                          convertUnitValue(v, activeSlotPadUnit, nextUnit, metrics.slotHeight),
+                        );
+                      const nextPad = {
+                        top: conv(activeSlotPad.top),
+                        right: conv(activeSlotPad.right),
+                        bottom: conv(activeSlotPad.bottom),
+                        left: conv(activeSlotPad.left),
+                      };
+                      if (effectiveScope === 'slot' && selectedSlot) {
+                        dispatch({
+                          type: 'UPDATE_SLOT_OVERRIDE',
+                          slotId: selectedSlot.slotId,
+                          patch: { slotPadding: nextPad, slotPaddingUnit: nextUnit },
+                        });
+                      } else {
+                        dispatch({
+                          type: 'UPDATE_GLOBAL_STYLE',
+                          patch: { slotPadding: nextPad, slotPaddingUnit: nextUnit },
+                        });
+                      }
+                    }}
+                  />
+                </div>
                 <div className="row-4">
                   {(['top', 'right', 'bottom', 'left'] as const).map((side) => (
-                    <input
+                    <NumericInput
                       key={side}
-                      className="input"
-                      type="number"
-                      min={0}
-                      max={400}
                       value={activeSlotPad[side]}
-                      onChange={(e) => {
-                        const val = Math.max(0, Number(e.target.value) || 0);
+                      min={0}
+                      max={activeSlotPadUnit === 'pct' ? 45 : 400}
+                      step={activeSlotPadUnit === 'pct' ? 0.5 : 1}
+                      allowFloat={activeSlotPadUnit === 'pct'}
+                      title={side}
+                      ariaLabel={`Padding interno slot ${side}`}
+                      onCommit={(val) => {
                         if (effectiveScope === 'slot' && selectedSlot) {
                           dispatch({
                             type: 'UPDATE_SLOT_OVERRIDE',
                             slotId: selectedSlot.slotId,
-                            patch: { slotPadding: { [side]: val } },
+                            patch: {
+                              slotPadding: { ...activeSlotPad, [side]: val },
+                              slotPaddingUnit: activeSlotPadUnit,
+                            },
                           });
                         } else {
                           dispatch({
@@ -665,37 +751,34 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
                     />
                   ))}
                 </div>
-              </label>
+              </div>
             </section>
 
             <section className="section">
               <h3 className="section-title">Bordi, angoli e ombra</h3>
               <div className="row-2">
-                <label className="field">
-                  <span className="field-label">Spessore (px)</span>
-                  <input
-                    className="input"
-                    type="number"
-                    min={0}
-                    max={100}
-                    value={activeBorder.width}
-                    onChange={(e) => {
-                      const width = Math.max(0, Number(e.target.value) || 0);
-                      if (effectiveScope === 'slot' && selectedSlot) {
-                        dispatch({
-                          type: 'UPDATE_SLOT_OVERRIDE',
-                          slotId: selectedSlot.slotId,
-                          patch: { border: { width } },
-                        });
-                      } else {
-                        dispatch({
-                          type: 'UPDATE_GLOBAL_STYLE',
-                          patch: { border: { ...globalStyle.border, width } },
-                        });
-                      }
-                    }}
-                  />
-                </label>
+                <NumericField
+                  label="Spessore"
+                  value={activeBorder.width}
+                  min={0}
+                  max={100}
+                  unitSuffix="px"
+                  ariaLabel="Spessore bordo"
+                  onCommit={(width) => {
+                    if (effectiveScope === 'slot' && selectedSlot) {
+                      dispatch({
+                        type: 'UPDATE_SLOT_OVERRIDE',
+                        slotId: selectedSlot.slotId,
+                        patch: { border: { width } },
+                      });
+                    } else {
+                      dispatch({
+                        type: 'UPDATE_GLOBAL_STYLE',
+                        patch: { border: { ...globalStyle.border, width } },
+                      });
+                    }
+                  }}
+                />
                 <label className="field">
                   <span className="field-label">Stile bordo</span>
                   <select
@@ -768,33 +851,101 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
                 />
               </div>
 
-              <label className="field">
-                <span className="field-label">
-                  <span>Border radius (px)</span>
-                  <span>{activeBorder.radius.topLeft}px</span>
-                </span>
-                <input
-                  type="range"
-                  min={0}
-                  max={120}
-                  value={activeBorder.radius.topLeft}
-                  onChange={(e) => {
-                    const radius = createUniformRadius(Number(e.target.value));
-                    if (effectiveScope === 'slot' && selectedSlot) {
-                      dispatch({
-                        type: 'UPDATE_SLOT_OVERRIDE',
-                        slotId: selectedSlot.slotId,
-                        patch: { border: { radius } },
-                      });
-                    } else {
-                      dispatch({
-                        type: 'UPDATE_GLOBAL_STYLE',
-                        patch: { border: { ...globalStyle.border, radius } },
-                      });
-                    }
-                  }}
-                />
-              </label>
+              <div className="field">
+                <div className="field-label">
+                  <span className="field-label-text">
+                    <span>Border radius</span>
+                    <span className="field-range">
+                      0–{activeBorder.radiusUnit === 'pct' ? '50%' : '300px'}
+                    </span>
+                  </span>
+                  <UnitSwitch
+                    unit={activeBorder.radiusUnit}
+                    ariaLabel="Unità border radius"
+                    onChange={(nextUnit) => {
+                      const maxVal = nextUnit === 'pct' ? 50 : 300;
+                      const conv = (v: number) =>
+                        Math.min(
+                          maxVal,
+                          convertUnitValue(v, activeBorder.radiusUnit, nextUnit, metrics.slotHeight),
+                        );
+                      const nextRadius = {
+                        topLeft: conv(activeBorder.radius.topLeft),
+                        topRight: conv(activeBorder.radius.topRight),
+                        bottomRight: conv(activeBorder.radius.bottomRight),
+                        bottomLeft: conv(activeBorder.radius.bottomLeft),
+                      };
+                      if (effectiveScope === 'slot' && selectedSlot) {
+                        dispatch({
+                          type: 'UPDATE_SLOT_OVERRIDE',
+                          slotId: selectedSlot.slotId,
+                          patch: { border: { radius: nextRadius, radiusUnit: nextUnit } },
+                        });
+                      } else {
+                        dispatch({
+                          type: 'UPDATE_GLOBAL_STYLE',
+                          patch: {
+                            border: { ...globalStyle.border, radius: nextRadius, radiusUnit: nextUnit },
+                          },
+                        });
+                      }
+                    }}
+                  />
+                </div>
+                <div className="inline-row" style={{ gap: 8 }}>
+                  <input
+                    style={{ flex: 1, minWidth: 0 }}
+                    type="range"
+                    aria-label="Slider border radius"
+                    min={0}
+                    max={activeBorder.radiusUnit === 'pct' ? 25 : 120}
+                    step={activeBorder.radiusUnit === 'pct' ? 0.5 : 1}
+                    value={Math.min(
+                      activeBorder.radiusUnit === 'pct' ? 25 : 120,
+                      activeBorder.radius.topLeft,
+                    )}
+                    onChange={(e) => {
+                      const radius = createUniformRadius(Number(e.target.value));
+                      if (effectiveScope === 'slot' && selectedSlot) {
+                        dispatch({
+                          type: 'UPDATE_SLOT_OVERRIDE',
+                          slotId: selectedSlot.slotId,
+                          patch: { border: { radius, radiusUnit: activeBorder.radiusUnit } },
+                        });
+                      } else {
+                        dispatch({
+                          type: 'UPDATE_GLOBAL_STYLE',
+                          patch: { border: { ...globalStyle.border, radius } },
+                        });
+                      }
+                    }}
+                  />
+                  <NumericInput
+                    style={{ width: 78, flexShrink: 0 }}
+                    value={activeBorder.radius.topLeft}
+                    min={0}
+                    max={activeBorder.radiusUnit === 'pct' ? 50 : 300}
+                    step={activeBorder.radiusUnit === 'pct' ? 0.5 : 1}
+                    allowFloat={activeBorder.radiusUnit === 'pct'}
+                    ariaLabel="Valore border radius"
+                    onCommit={(val) => {
+                      const radius = createUniformRadius(val);
+                      if (effectiveScope === 'slot' && selectedSlot) {
+                        dispatch({
+                          type: 'UPDATE_SLOT_OVERRIDE',
+                          slotId: selectedSlot.slotId,
+                          patch: { border: { radius, radiusUnit: activeBorder.radiusUnit } },
+                        });
+                      } else {
+                        dispatch({
+                          type: 'UPDATE_GLOBAL_STYLE',
+                          patch: { border: { ...globalStyle.border, radius } },
+                        });
+                      }
+                    }}
+                  />
+                </div>
+              </div>
 
               <div className="row-2">
                 <label className="field">
@@ -1140,10 +1291,15 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
                           }
                         }}
                       >
-                        <option value="sans">Sans moderno</option>
-                        <option value="serif">Serif editoriale</option>
-                        <option value="display">Cinema condensato</option>
-                        <option value="mono">Mono archivio</option>
+                        {GOOGLE_FONT_GROUPS.map((group) => (
+                          <optgroup key={group.category} label={group.label}>
+                            {group.fonts.map((font) => (
+                              <option key={font.id} value={font.id}>
+                                {font.label}
+                              </option>
+                            ))}
+                          </optgroup>
+                        ))}
                       </select>
                     </label>
 
@@ -1177,59 +1333,125 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
                   </div>
 
                   <div className="row-2">
-                    <label className="field">
-                      <span className="field-label">Dimensione (px)</span>
-                      <input
-                        className="input"
-                        type="number"
-                        min={10}
-                        max={96}
-                        aria-label="Dimensione font didascalia"
-                        value={activeCaption.fontSize}
-                        onChange={(e) => {
-                          const fontSize = Math.max(10, Math.min(96, Number(e.target.value) || 14));
-                          if (effectiveScope === 'slot' && selectedSlot) {
-                            dispatch({
-                              type: 'UPDATE_SLOT_OVERRIDE',
-                              slotId: selectedSlot.slotId,
-                              patch: { caption: { fontSize } },
-                            });
-                          } else {
-                            dispatch({
-                              type: 'UPDATE_GLOBAL_STYLE',
-                              patch: { caption: { ...globalStyle.caption, fontSize } },
-                            });
-                          }
-                        }}
-                      />
-                    </label>
+                    <NumericField
+                      label="Dimensione"
+                      value={activeCaption.fontSize}
+                      min={activeCaption.fontSizeUnit === 'pct' ? 1 : 8}
+                      max={activeCaption.fontSizeUnit === 'pct' ? 25 : 160}
+                      step={activeCaption.fontSizeUnit === 'pct' ? 0.2 : 1}
+                      allowFloat={activeCaption.fontSizeUnit === 'pct'}
+                      unit={activeCaption.fontSizeUnit}
+                      unitAriaLabel="Unità dimensione font didascalia"
+                      ariaLabel="Dimensione font didascalia"
+                      onUnitChange={(nextUnit) => {
+                        const minVal = nextUnit === 'pct' ? 1 : 8;
+                        const maxVal = nextUnit === 'pct' ? 25 : 160;
+                        const converted = Math.min(
+                          maxVal,
+                          Math.max(
+                            minVal,
+                            convertUnitValue(
+                              activeCaption.fontSize,
+                              activeCaption.fontSizeUnit,
+                              nextUnit,
+                              metrics.slotHeight,
+                            ),
+                          ),
+                        );
+                        const patch: Partial<CaptionStyle> = {
+                          fontSize: converted,
+                          fontSizeUnit: nextUnit,
+                        };
+                        if (effectiveScope === 'slot' && selectedSlot) {
+                          dispatch({
+                            type: 'UPDATE_SLOT_OVERRIDE',
+                            slotId: selectedSlot.slotId,
+                            patch: { caption: patch },
+                          });
+                        } else {
+                          dispatch({
+                            type: 'UPDATE_GLOBAL_STYLE',
+                            patch: { caption: { ...globalStyle.caption, ...patch } },
+                          });
+                        }
+                      }}
+                      onCommit={(fontSize) => {
+                        const patch: Partial<CaptionStyle> = {
+                          fontSize,
+                          fontSizeUnit: activeCaption.fontSizeUnit,
+                        };
+                        if (effectiveScope === 'slot' && selectedSlot) {
+                          dispatch({
+                            type: 'UPDATE_SLOT_OVERRIDE',
+                            slotId: selectedSlot.slotId,
+                            patch: { caption: patch },
+                          });
+                        } else {
+                          dispatch({
+                            type: 'UPDATE_GLOBAL_STYLE',
+                            patch: { caption: { ...globalStyle.caption, ...patch } },
+                          });
+                        }
+                      }}
+                    />
 
-                    <label className="field">
-                      <span className="field-label">Padding Y (px)</span>
-                      <input
-                        className="input"
-                        type="number"
-                        min={2}
-                        max={64}
-                        aria-label="Spaziatura verticale didascalia"
-                        value={activeCaption.paddingY}
-                        onChange={(e) => {
-                          const paddingY = Math.max(2, Math.min(64, Number(e.target.value) || 8));
-                          if (effectiveScope === 'slot' && selectedSlot) {
-                            dispatch({
-                              type: 'UPDATE_SLOT_OVERRIDE',
-                              slotId: selectedSlot.slotId,
-                              patch: { caption: { paddingY } },
-                            });
-                          } else {
-                            dispatch({
-                              type: 'UPDATE_GLOBAL_STYLE',
-                              patch: { caption: { ...globalStyle.caption, paddingY } },
-                            });
-                          }
-                        }}
-                      />
-                    </label>
+                    <NumericField
+                      label="Padding Y"
+                      value={activeCaption.paddingY}
+                      min={0}
+                      max={activeCaption.paddingYUnit === 'pct' ? 20 : 120}
+                      step={activeCaption.paddingYUnit === 'pct' ? 0.5 : 1}
+                      allowFloat={activeCaption.paddingYUnit === 'pct'}
+                      unit={activeCaption.paddingYUnit}
+                      unitAriaLabel="Unità spaziatura verticale didascalia"
+                      ariaLabel="Spaziatura verticale didascalia"
+                      onUnitChange={(nextUnit) => {
+                        const maxVal = nextUnit === 'pct' ? 20 : 120;
+                        const converted = Math.min(
+                          maxVal,
+                          convertUnitValue(
+                            activeCaption.paddingY,
+                            activeCaption.paddingYUnit,
+                            nextUnit,
+                            metrics.slotHeight,
+                          ),
+                        );
+                        const patch: Partial<CaptionStyle> = {
+                          paddingY: converted,
+                          paddingYUnit: nextUnit,
+                        };
+                        if (effectiveScope === 'slot' && selectedSlot) {
+                          dispatch({
+                            type: 'UPDATE_SLOT_OVERRIDE',
+                            slotId: selectedSlot.slotId,
+                            patch: { caption: patch },
+                          });
+                        } else {
+                          dispatch({
+                            type: 'UPDATE_GLOBAL_STYLE',
+                            patch: { caption: { ...globalStyle.caption, ...patch } },
+                          });
+                        }
+                      }}
+                      onCommit={(paddingY) => {
+                        const patch: Partial<CaptionStyle> = {
+                          paddingY,
+                          paddingYUnit: activeCaption.paddingYUnit,
+                        };
+                        if (effectiveScope === 'slot' && selectedSlot) {
+                          dispatch({
+                            type: 'UPDATE_SLOT_OVERRIDE',
+                            slotId: selectedSlot.slotId,
+                            patch: { caption: patch },
+                          });
+                        } else {
+                          dispatch({
+                            type: 'UPDATE_GLOBAL_STYLE',
+                            patch: { caption: { ...globalStyle.caption, ...patch } },
+                          });
+                        }
+                      }}
+                    />
                   </div>
 
                   <div className="field">
@@ -1577,7 +1799,9 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
               <div className="notice info" style={{ fontSize: 11.5 }}>
                 <span>
                   Lascia vuoto il campo per non applicare regole. Tutte le regole scritte sono
-                  automaticamente isolate sul collage e non alterano la UI dell&apos;editor.
+                  automaticamente isolate sul collage e non alterano la UI dell&apos;editor. Puoi
+                  anche caricare altri font di Google Fonts in alto nel CSS globale con{' '}
+                  <code>@import url(&apos;https://fonts.googleapis.com/css2?family=...&apos;);</code>
                 </span>
               </div>
             </section>

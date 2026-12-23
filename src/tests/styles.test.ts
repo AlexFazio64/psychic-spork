@@ -1,19 +1,29 @@
 import { describe, expect, it } from 'vitest';
+import { GOOGLE_FONT_CATALOG, GOOGLE_FONT_GROUPS } from '../domain/fonts.ts';
 import {
   buildScopedCss,
   captionBackgroundToCss,
+  captionFontFamilyToCss,
+  convertUnitValue,
   formatCaptionLabel,
   hasStyleOverride,
+  resolveLengthPx,
   resolveSlotStyle,
 } from '../domain/styles.ts';
 import { createDefaultGlobalStyle } from '../domain/types.ts';
 
 describe('styles domain', () => {
-  it('defaults showYear to false and merges global and per-slot caption overrides', () => {
+  it('defaults showYear to false, defaults new units to pct, and merges global/slot overrides', () => {
     const global = createDefaultGlobalStyle();
     expect(global.caption.showYear).toBe(false);
     expect(global.caption.placement).toBe('inside');
     expect(global.caption.bgMode).toBe('gradient');
+    expect(global.caption.fontSizeUnit).toBe('pct');
+    expect(global.caption.paddingYUnit).toBe('pct');
+    expect(global.outerPaddingUnit).toBe('pct');
+    expect(global.gapUnit).toBe('pct');
+    expect(global.slotPaddingUnit).toBe('pct');
+    expect(global.border.radiusUnit).toBe('pct');
 
     const override = {
       border: { width: 4, color: '#ffffff' },
@@ -21,7 +31,7 @@ describe('styles domain', () => {
       caption: { enabled: true, placement: 'outside' as const, showYear: true },
     };
 
-    const resolved = resolveSlotStyle(global, override);
+    const resolved = resolveSlotStyle(global, override, 600);
     expect(resolved.border.width).toBe(4);
     expect(resolved.border.color).toBe('#ffffff');
     expect(resolved.border.style).toBe(global.border.style);
@@ -30,8 +40,29 @@ describe('styles domain', () => {
     expect(resolved.caption.placement).toBe('outside');
     expect(resolved.caption.showYear).toBe(true);
     expect(resolved.caption.fontFamily).toBe('sans');
+    expect(resolved.captionFontSizePx).toBeCloseTo(19.2, 1);
     expect(hasStyleOverride(override)).toBe(true);
     expect(hasStyleOverride({})).toBe(false);
+  });
+
+  it('converts and resolves percentage and pixel units relative to slotHeight', () => {
+    expect(resolveLengthPx(10, 'pct', 600)).toBe(60);
+    expect(resolveLengthPx(24, 'px', 600)).toBe(24);
+    expect(convertUnitValue(60, 'px', 'pct', 600)).toBe(10);
+    expect(convertUnitValue(10, 'pct', 'px', 600)).toBe(60);
+    expect(convertUnitValue(15, 'px', 'px', 600)).toBe(15);
+    expect(convertUnitValue(10, 'pct', 'pct', 600)).toBe(10);
+  });
+
+  it('exposes 25 curated Google Fonts grouped into 4 categories', () => {
+    expect(GOOGLE_FONT_CATALOG.length).toBe(25);
+    expect(GOOGLE_FONT_GROUPS.length).toBe(4);
+    expect(captionFontFamilyToCss('bebas-neue')).toContain('Bebas Neue');
+    expect(captionFontFamilyToCss('cinzel')).toContain('Cinzel');
+    expect(captionFontFamilyToCss('serif')).toContain('Playfair Display');
+    expect(captionFontFamilyToCss('display')).toContain('Oswald');
+    expect(captionFontFamilyToCss('mono')).toContain('JetBrains Mono');
+    expect(captionFontFamilyToCss('unknown-font')).toContain('Inter');
   });
 
   it('builds gradient, solid, and transparent caption backgrounds and formats optional year', () => {
@@ -84,11 +115,18 @@ describe('styles domain', () => {
     });
   });
 
-  it('scopes custom CSS rules for bare slot declarations and cell selector blocks', () => {
+  it('preserves safe Google Fonts @import (including semicolons inside URL) and strips unsafe @import', () => {
     const scope = '.collage-root[data-collage-id="demo"]';
     const css = buildScopedCss(
       scope,
-      'body { color: red; } .collage-slot { border: 2px solid gold; } </style><script>alert(1)</script>',
+      `
+        @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&display=swap');
+        @import url('https://evil.example/steal.css');
+        @charset "UTF-8";
+        body { color: red; }
+        .collage-slot { border: 2px solid gold; }
+        </style><script>alert(1)</script>
+      `,
       [
         { slotId: 's1', css: 'filter: grayscale(1);' },
         { slotId: 's2', css: '.collage-caption { color: #e0a33b; }' },
@@ -96,6 +134,9 @@ describe('styles domain', () => {
     );
 
     expect(css).not.toContain('</style>');
+    expect(css).not.toContain('evil.example');
+    expect(css).not.toContain('@charset');
+    expect(css.startsWith("@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&display=swap');")).toBe(true);
     expect(css).toContain(`${scope} { color: red; }`);
     expect(css).toContain(`${scope} .collage-slot { border: 2px solid gold; }`);
     expect(css).toContain(`${scope} [data-slot-id="s1"] { filter: grayscale(1); }`);

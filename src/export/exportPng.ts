@@ -9,6 +9,16 @@ export type ExportEngine = 'dom' | 'canvas2d';
  * Esporta un nodo DOM del collage (montato 1:1 in pixel offscreen con immagini hydrated)
  * in formato esclusivamente PNG lossless (image/png).
  */
+async function waitForFonts(timeoutMs = 1500): Promise<void> {
+  if (typeof document === 'undefined' || !('fonts' in document) || !document.fonts?.ready) {
+    return;
+  }
+  await Promise.race([
+    document.fonts.ready.then(() => undefined).catch(() => undefined),
+    new Promise<void>((resolve) => window.setTimeout(resolve, timeoutMs)),
+  ]);
+}
+
 export async function exportCollageAsPng(options: {
   engine: ExportEngine;
   node: HTMLElement | null;
@@ -19,6 +29,8 @@ export async function exportCollageAsPng(options: {
   excludedSlotIds?: Set<string>;
 }): Promise<{ blob: Blob; engineUsed: ExportEngine }> {
   const excluded = options.excludedSlotIds ?? new Set<string>();
+
+  await waitForFonts();
 
   if (options.engine === 'canvas2d' || !options.node) {
     const blob = await renderCollageCanvas2D(
@@ -38,7 +50,7 @@ export async function exportCollageAsPng(options: {
       width: options.metrics.canvasWidth,
       height: options.metrics.canvasHeight,
       type: 'image/png',
-      skipFonts: true,
+      skipFonts: false,
     });
 
     if (!blob) {
@@ -46,7 +58,25 @@ export async function exportCollageAsPng(options: {
     }
 
     return { blob, engineUsed: 'dom' };
-  } catch (err) {
+  } catch (fontErr) {
+    // Retry una volta senza embedding webfont (es. font offline o blocco CORS)
+    try {
+      const retryBlob = await toBlob(options.node, {
+        cacheBust: false,
+        pixelRatio: options.scale,
+        width: options.metrics.canvasWidth,
+        height: options.metrics.canvasHeight,
+        type: 'image/png',
+        skipFonts: true,
+      });
+
+      if (retryBlob) {
+        return { blob: retryBlob, engineUsed: 'dom' };
+      }
+    } catch {
+      // Procede con eventuale fallback Canvas 2D
+    }
+
     // Fallback automatico al Canvas 2D se non c'è CSS custom
     const hasCustomCss =
       options.project.globalStyle.customCss.trim().length > 0 ||
@@ -63,8 +93,8 @@ export async function exportCollageAsPng(options: {
       return { blob, engineUsed: 'canvas2d' };
     }
 
-    throw err instanceof Error
-      ? err
+    throw fontErr instanceof Error
+      ? fontErr
       : new Error('Esportazione DOM/PNG fallita. Prova il motore Canvas 2D.');
   }
 }

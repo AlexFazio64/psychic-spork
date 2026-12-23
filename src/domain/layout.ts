@@ -1,5 +1,10 @@
-import { computeOutsideCaptionHeight, resolveSlotStyle } from './styles.ts';
-import type { GlobalStyle, GridConfig, SlotItem } from './types.ts';
+import {
+  computeOutsideCaptionHeightPx,
+  resolveLengthPx,
+  resolveSlotStyle,
+  resolveSpacingPx,
+} from './styles.ts';
+import type { BoxSpacing, GlobalStyle, GridConfig, SlotItem } from './types.ts';
 
 export interface GridMetrics {
   cols: number;
@@ -11,6 +16,9 @@ export interface GridMetrics {
   rowHeight: number;
   extraTop: number;
   extraBottom: number;
+  outerPaddingPx: BoxSpacing;
+  gapXPx: number;
+  gapYPx: number;
   totalSlots: number;
   emptySlots: number;
   overflowItems: number;
@@ -76,6 +84,7 @@ export function computeAutoFitGrid(
 function computeOutsideCaptionBands(
   globalStyle: GlobalStyle,
   visibleItems: SlotItem[],
+  slotHeightPx: number,
 ): { extraTop: number; extraBottom: number } {
   let extraTop = 0;
   let extraBottom = 0;
@@ -83,7 +92,7 @@ function computeOutsideCaptionBands(
   if (visibleItems.length === 0) {
     const cap = globalStyle.caption;
     if (cap.enabled && cap.placement === 'outside') {
-      const h = computeOutsideCaptionHeight(cap);
+      const h = computeOutsideCaptionHeightPx(cap, slotHeightPx);
       if (cap.edge === 'top') extraTop = h;
       else extraBottom = h;
     }
@@ -91,9 +100,9 @@ function computeOutsideCaptionBands(
   }
 
   for (const item of visibleItems) {
-    const cap = resolveSlotStyle(globalStyle, item.styleOverride).caption;
+    const cap = resolveSlotStyle(globalStyle, item.styleOverride, slotHeightPx).caption;
     if (!cap.enabled || cap.placement !== 'outside') continue;
-    const h = computeOutsideCaptionHeight(cap);
+    const h = computeOutsideCaptionHeightPx(cap, slotHeightPx);
     if (cap.edge === 'top') {
       extraTop = Math.max(extraTop, h);
     } else {
@@ -110,8 +119,6 @@ export function computeGridMetrics(
   itemCount: number,
   items: SlotItem[] = [],
 ): GridMetrics {
-  const padX = globalStyle.outerPadding.left + globalStyle.outerPadding.right;
-  const padY = globalStyle.outerPadding.top + globalStyle.outerPadding.bottom;
   const slotAr = parseAspectRatio(
     grid.slotAspectRatio,
     grid.slotWidth > 0 && grid.slotHeight > 0 ? grid.slotWidth / grid.slotHeight : 2 / 3,
@@ -131,46 +138,124 @@ export function computeGridMetrics(
   }
 
   const totalSlots = cols * rows;
-  const { extraTop, extraBottom } = computeOutsideCaptionBands(
-    globalStyle,
-    items.slice(0, totalSlots),
-  );
+  const visibleItems = items.slice(0, totalSlots);
 
-  const gapTotalX = Math.max(0, cols - 1) * globalStyle.gapX;
-  const gapTotalY = Math.max(0, rows - 1) * globalStyle.gapY;
+  const outerPadXSum = globalStyle.outerPadding.left + globalStyle.outerPadding.right;
+  const outerPadYSum = globalStyle.outerPadding.top + globalStyle.outerPadding.bottom;
+  const gapCountX = Math.max(0, cols - 1);
+  const gapCountY = Math.max(0, rows - 1);
+
+  const padXPxConst = globalStyle.outerPaddingUnit === 'px' ? outerPadXSum : 0;
+  const padXFactor = globalStyle.outerPaddingUnit === 'pct' ? outerPadXSum / 100 : 0;
+  const padYPxConst = globalStyle.outerPaddingUnit === 'px' ? outerPadYSum : 0;
+  const padYFactor = globalStyle.outerPaddingUnit === 'pct' ? outerPadYSum / 100 : 0;
+
+  const gapTotalXPxConst = globalStyle.gapUnit === 'px' ? gapCountX * globalStyle.gapX : 0;
+  const gapTotalXFactor = globalStyle.gapUnit === 'pct' ? (gapCountX * globalStyle.gapX) / 100 : 0;
+  const gapTotalYPxConst = globalStyle.gapUnit === 'px' ? gapCountY * globalStyle.gapY : 0;
+  const gapTotalYFactor = globalStyle.gapUnit === 'pct' ? (gapCountY * globalStyle.gapY) / 100 : 0;
 
   let canvasWidth = Math.max(100, Math.round(grid.canvasWidth));
   let canvasHeight = Math.max(100, Math.round(grid.canvasHeight));
   let slotWidth = Math.max(40, Math.round(grid.slotWidth));
   let slotHeight = Math.max(40, Math.round(grid.slotHeight));
-  let rowHeight = slotHeight + extraTop + extraBottom;
+  let outerPaddingPx: BoxSpacing;
+  let gapXPx: number;
+  let gapYPx: number;
+  let extraTop = 0;
+  let extraBottom = 0;
+  let rowHeight: number;
 
   if (grid.sizingMode === 'fixed-canvas') {
-    slotWidth = Math.max(10, Math.round((canvasWidth - padX - gapTotalX) / cols));
-    rowHeight = Math.max(20, Math.round((canvasHeight - padY - gapTotalY) / rows));
+    const slotHeight0 = Math.max(
+      10,
+      Math.round(
+        (canvasHeight - padYPxConst - gapTotalYPxConst) /
+          Math.max(0.1, rows + padYFactor + gapTotalYFactor),
+      ),
+    );
+    const bands0 = computeOutsideCaptionBands(globalStyle, visibleItems, slotHeight0);
+    const outerPadY0 =
+      resolveLengthPx(globalStyle.outerPadding.top, globalStyle.outerPaddingUnit, slotHeight0) +
+      resolveLengthPx(globalStyle.outerPadding.bottom, globalStyle.outerPaddingUnit, slotHeight0);
+    const gapTotalY0 = gapCountY * resolveLengthPx(globalStyle.gapY, globalStyle.gapUnit, slotHeight0);
+    const rowHeight0 = Math.max(20, Math.round((canvasHeight - outerPadY0 - gapTotalY0) / rows));
+    const slotHeight1 = Math.max(10, rowHeight0 - bands0.extraTop - bands0.extraBottom);
+
+    outerPaddingPx = resolveSpacingPx(
+      globalStyle.outerPadding,
+      globalStyle.outerPaddingUnit,
+      slotHeight1,
+    );
+    gapXPx = resolveLengthPx(globalStyle.gapX, globalStyle.gapUnit, slotHeight1);
+    gapYPx = resolveLengthPx(globalStyle.gapY, globalStyle.gapUnit, slotHeight1);
+    const bands = computeOutsideCaptionBands(globalStyle, visibleItems, slotHeight1);
+    extraTop = bands.extraTop;
+    extraBottom = bands.extraBottom;
+
+    rowHeight = Math.max(
+      20,
+      Math.round(
+        (canvasHeight - (outerPaddingPx.top + outerPaddingPx.bottom) - gapCountY * gapYPx) / rows,
+      ),
+    );
     slotHeight = Math.max(10, rowHeight - extraTop - extraBottom);
+    slotWidth = Math.max(
+      10,
+      Math.round(
+        (canvasWidth - (outerPaddingPx.left + outerPaddingPx.right) - gapCountX * gapXPx) / cols,
+      ),
+    );
   } else if (grid.sizingMode === 'fixed-slot') {
     slotWidth = Math.max(40, Math.round(grid.slotWidth));
     slotHeight =
       grid.slotAspectRatio === 'auto'
         ? Math.max(40, Math.round(grid.slotHeight))
         : Math.max(40, Math.round(slotWidth / slotAr));
+    outerPaddingPx = resolveSpacingPx(
+      globalStyle.outerPadding,
+      globalStyle.outerPaddingUnit,
+      slotHeight,
+    );
+    gapXPx = resolveLengthPx(globalStyle.gapX, globalStyle.gapUnit, slotHeight);
+    gapYPx = resolveLengthPx(globalStyle.gapY, globalStyle.gapUnit, slotHeight);
+    const bands = computeOutsideCaptionBands(globalStyle, visibleItems, slotHeight);
+    extraTop = bands.extraTop;
+    extraBottom = bands.extraBottom;
     rowHeight = slotHeight + extraTop + extraBottom;
-    canvasWidth = Math.round(padX + cols * slotWidth + gapTotalX);
-    canvasHeight = Math.round(padY + rows * rowHeight + gapTotalY);
+    canvasWidth = Math.round(
+      outerPaddingPx.left + outerPaddingPx.right + cols * slotWidth + gapCountX * gapXPx,
+    );
+    canvasHeight = Math.round(
+      outerPaddingPx.top + outerPaddingPx.bottom + rows * rowHeight + gapCountY * gapYPx,
+    );
   } else {
-    // auto-fit: calcola slotWidth e slotHeight in modo invariante rispetto alla didascalia
-    // così variare fontSize o collocazione esterna non sposta mai l'inquadratura del poster.
-    const availW = Math.max(100, canvasWidth - padX - gapTotalX);
-    const availH = Math.max(100, canvasHeight - padY - gapTotalY);
-    const widthByW = availW / cols;
-    const widthByH = (availH / rows) * slotAr;
-    const computedSlotW = Math.max(40, Math.floor(Math.min(widthByW, widthByH)));
+    // auto-fit: risolve slotHeight in forma chiusa in modo invariante rispetto alla didascalia
+    // così variare fontSize o paddingY (in px o %) non sposta mai l'inquadratura del poster.
+    const availW = Math.max(100, canvasWidth - padXPxConst - gapTotalXPxConst);
+    const availH = Math.max(100, canvasHeight - padYPxConst - gapTotalYPxConst);
+    const hByW = availW / Math.max(0.1, cols * slotAr + padXFactor + gapTotalXFactor);
+    const hByH = availH / Math.max(0.1, rows + padYFactor + gapTotalYFactor);
+    const computedSlotW = Math.max(40, Math.floor(Math.min(hByW, hByH) * slotAr));
     slotWidth = computedSlotW;
     slotHeight = Math.max(40, Math.round(computedSlotW / slotAr));
+    outerPaddingPx = resolveSpacingPx(
+      globalStyle.outerPadding,
+      globalStyle.outerPaddingUnit,
+      slotHeight,
+    );
+    gapXPx = resolveLengthPx(globalStyle.gapX, globalStyle.gapUnit, slotHeight);
+    gapYPx = resolveLengthPx(globalStyle.gapY, globalStyle.gapUnit, slotHeight);
+    const bands = computeOutsideCaptionBands(globalStyle, visibleItems, slotHeight);
+    extraTop = bands.extraTop;
+    extraBottom = bands.extraBottom;
     rowHeight = slotHeight + extraTop + extraBottom;
-    canvasWidth = Math.round(padX + cols * slotWidth + gapTotalX);
-    canvasHeight = Math.round(padY + rows * rowHeight + gapTotalY);
+    canvasWidth = Math.round(
+      outerPaddingPx.left + outerPaddingPx.right + cols * slotWidth + gapCountX * gapXPx,
+    );
+    canvasHeight = Math.round(
+      outerPaddingPx.top + outerPaddingPx.bottom + rows * rowHeight + gapCountY * gapYPx,
+    );
   }
 
   const emptySlots = Math.max(0, totalSlots - itemCount);
@@ -186,6 +271,9 @@ export function computeGridMetrics(
     rowHeight,
     extraTop,
     extraBottom,
+    outerPaddingPx,
+    gapXPx,
+    gapYPx,
     totalSlots,
     emptySlots,
     overflowItems,

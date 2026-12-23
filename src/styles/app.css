@@ -48,9 +48,9 @@
 
 .brand-title {
   margin: 0;
-  font-size: 13.5px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   white-space: nowrap;
 }
 
@@ -314,8 +314,63 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 6px;
   font-size: 11.5px;
   color: var(--text-secondary);
+}
+
+.field-label-text {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.field-range {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.unit-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 1px;
+  border-radius: 5px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.unit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 18px;
+  padding: 0 5px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.unit-btn:hover {
+  color: var(--text-primary);
+}
+
+.unit-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .input,
@@ -336,6 +391,11 @@
 .textarea:focus {
   outline: none;
   border-color: var(--accent);
+}
+
+.input.is-out-of-range {
+  border-color: var(--warn);
+  box-shadow: 0 0 0 1px rgba(224, 163, 59, 0.35);
 }
 
 .textarea {
@@ -1866,6 +1926,12 @@ html.is-reordering-slots * {
 
   .fmt-btn {
     min-width: 38px;
+  }
+
+  .unit-btn {
+    min-width: 30px;
+    height: 28px;
+    font-size: 11px;
   }
 
   .icon-btn {

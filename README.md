@@ -1,10 +1,10 @@
-# Movie Poster Collage Studio (`psychic-spork`)
+# PosterGrid (`psychic-spork`)
 
-Web app **personale, 100% client-side** per raccogliere liste di film (testo libero o batch multi-riga con skip riprendibile), selezionare locandine ad alta risoluzione tramite **TMDB API (BYOK)** — oppure da file locali / URL pubblici — personalizzare una griglia a livello globale, per singolo slot e con CSS custom, ed esportare il collage finale in **PNG lossless**.
+Web app **personale, 100% client-side** per raccogliere liste di film (testo libero o batch multi-riga con skip riprendibile), selezionare locandine ad alta risoluzione tramite **TMDB API (BYOK)** — oppure da file locali / URL pubblici — personalizzare una griglia a livello globale, per singolo slot e con CSS custom (inclusi 25 font Google Fonts e `@import` di Google Fonts), ed esportare il collage finale in **PNG lossless**.
 
 ## Stato del progetto
 
-Fase corrente: **MVP implementato e verificato** (React 19 + TypeScript + Vite), fruibile anche da **mobile in verticale** (minimo `320×450 px`, con avviso di rotazione su smartphone landscape) tramite header compatto a 1 riga con menu Hamburger (`☰`), bottom navigation (`Film` / `Anteprima` / `Editor`), anteprima **fullscreen** con pinch-to-zoom e pan isolati, controlli lista touch (`≥ 44px`, miniature `60×90 px`) e maniglia drag dedicata.
+Fase corrente: **PosterGrid** (React 19 + TypeScript + Vite), fruibile anche da **mobile in verticale** (minimo `320×450 px`, con avviso di rotazione su smartphone landscape) tramite header compatto a 1 riga con menu Hamburger (`☰`), bottom navigation (`Film` / `Anteprima` / `Editor`), anteprima **fullscreen** con pinch-to-zoom e pan isolati, controlli lista touch (`≥ 44px`, miniature `60×90 px`), maniglia drag dedicata, controlli numerici con range visibili e switch **`%` / `px`** proporzionale allo slot.
 
 - [Requisiti funzionali e non funzionali](docs/requirements.md)
 - [Piano di implementazione e architettura](docs/implementation-plan.md)

@@ -1,6 +1,7 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { Film, SkipForward } from 'lucide-react';
 import { buildTmdbImageUrl } from '../api/tmdb.ts';
+import { ensureGoogleFontsLoaded } from '../domain/fonts.ts';
 import type { GridMetrics } from '../domain/layout.ts';
 import {
   backgroundToCss,
@@ -11,6 +12,7 @@ import {
   captionTextShadowToCss,
   formatCaptionLabel,
   radiusToCss,
+  resolveRadiusPx,
   resolveSlotStyle,
   shadowToCss,
   spacingToCss,
@@ -97,8 +99,28 @@ export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererP
       [scopeSelector, project.globalStyle.customCss, project.items],
     );
 
+    const usedFontIdsKey = useMemo(() => {
+      const ids = new Set<string>();
+      ids.add(project.globalStyle.caption.fontFamily);
+      for (const item of project.items) {
+        const slotFont = item.styleOverride.caption?.fontFamily;
+        if (slotFont) ids.add(slotFont);
+      }
+      return Array.from(ids).sort().join(',');
+    }, [project.globalStyle.caption.fontFamily, project.items]);
+
+    useEffect(() => {
+      if (!usedFontIdsKey) return;
+      ensureGoogleFontsLoaded(usedFontIdsKey.split(','));
+    }, [usedFontIdsKey]);
+
     const visibleItems = project.items.slice(0, metrics.totalSlots);
     const emptyCellsCount = Math.max(0, metrics.totalSlots - visibleItems.length);
+    const emptyRadiusPx = resolveRadiusPx(
+      project.globalStyle.border.radius,
+      project.globalStyle.border.radiusUnit,
+      metrics.slotHeight,
+    );
 
     return (
       <>
@@ -110,7 +132,7 @@ export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererP
           style={{
             width: `${metrics.canvasWidth}px`,
             height: `${metrics.canvasHeight}px`,
-            padding: spacingToCss(project.globalStyle.outerPadding),
+            padding: spacingToCss(metrics.outerPaddingPx),
             background: backgroundToCss(project.globalStyle.background),
           }}
         >
@@ -119,8 +141,8 @@ export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererP
             style={{
               gridTemplateColumns: `repeat(${metrics.cols}, ${metrics.slotWidth}px)`,
               gridTemplateRows: `repeat(${metrics.rows}, ${metrics.rowHeight}px)`,
-              columnGap: `${project.globalStyle.gapX}px`,
-              rowGap: `${project.globalStyle.gapY}px`,
+              columnGap: `${metrics.gapXPx}px`,
+              rowGap: `${metrics.gapYPx}px`,
               justifyContent: 'center',
               alignContent: 'center',
             }}
@@ -141,7 +163,11 @@ export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererP
                 );
               }
 
-              const resolved = resolveSlotStyle(project.globalStyle, item.styleOverride);
+              const resolved = resolveSlotStyle(
+                project.globalStyle,
+                item.styleOverride,
+                metrics.slotHeight,
+              );
               const imgSrc = getPreviewImageSrc(item, settings, localAssetUrls, overrideUrls);
               const borderWidth = resolved.border.style === 'none' ? 0 : resolved.border.width;
               const rawCaptionBase =
@@ -156,23 +182,25 @@ export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererP
                 resolved.caption.showYear,
               );
               const cap = resolved.caption;
+              const fontSizePx = resolved.captionFontSizePx;
+              const paddingYPx = resolved.captionPaddingYPx;
               const showCaption = cap.enabled && captionTitle.length > 0;
 
               const isSelected = interactive && selectedSlotId === item.slotId;
               const isDragOver = interactive && dragOverSlotId === item.slotId;
 
-              const padX = Math.max(8, Math.round(cap.fontSize * 0.6));
+              const padX = Math.max(8, Math.round(fontSizePx * 0.6));
               const innerFadePad =
                 cap.placement === 'inside' && cap.bgMode === 'gradient'
-                  ? Math.round(cap.paddingY * 1.85 + cap.fontSize * 0.55)
-                  : cap.paddingY;
+                  ? Math.round(paddingYPx * 1.85 + fontSizePx * 0.55)
+                  : paddingYPx;
 
               const insidePadding =
                 cap.edge === 'top'
-                  ? `${cap.paddingY}px ${padX}px ${innerFadePad}px`
-                  : `${innerFadePad}px ${padX}px ${cap.paddingY}px`;
+                  ? `${paddingYPx}px ${padX}px ${innerFadePad}px`
+                  : `${innerFadePad}px ${padX}px ${paddingYPx}px`;
 
-              const outsidePadding = `${Math.max(3, Math.round(cap.paddingY * 0.55))}px ${Math.max(6, Math.round(cap.fontSize * 0.4))}px`;
+              const outsidePadding = `${Math.max(3, Math.round(paddingYPx * 0.55))}px ${Math.max(6, Math.round(fontSizePx * 0.4))}px`;
 
               const renderCaption = (mode: 'inside' | 'outside') => (
                 <div
@@ -184,11 +212,11 @@ export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererP
                     textTransform: cap.uppercase ? 'uppercase' : 'none',
                     letterSpacing: cap.uppercase
                       ? '0.06em'
-                      : cap.fontFamily === 'display'
+                      : cap.fontFamily === 'display' || cap.fontFamily === 'bebas-neue'
                         ? '0.02em'
                         : 'normal',
                     textAlign: cap.align,
-                    fontSize: `${cap.fontSize}px`,
+                    fontSize: `${fontSizePx}px`,
                     color: cap.color,
                     background: captionBackgroundToCss(cap),
                     textShadow: captionTextShadowToCss(cap.textShadow),
@@ -265,12 +293,12 @@ export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererP
                       width: '100%',
                       height: `${metrics.slotHeight}px`,
                       background: backgroundToCss(resolved.slotBackground),
-                      padding: spacingToCss(resolved.slotPadding),
+                      padding: spacingToCss(resolved.slotPaddingPx),
                       border:
                         borderWidth > 0
                           ? `${borderWidth}px ${resolved.border.style} ${resolved.border.color}`
                           : 'none',
-                      borderRadius: radiusToCss(resolved.border.radius),
+                      borderRadius: radiusToCss(resolved.borderRadiusPx),
                       boxShadow: shadowToCss(resolved.shadow),
                       opacity: resolved.opacity,
                     }}
@@ -340,7 +368,7 @@ export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererP
                       width: '100%',
                       height: `${metrics.slotHeight}px`,
                       border: '1px dashed rgba(255,255,255,0.09)',
-                      borderRadius: radiusToCss(project.globalStyle.border.radius),
+                      borderRadius: radiusToCss(emptyRadiusPx),
                       background: 'rgba(255,255,255,0.015)',
                     }}
                   />

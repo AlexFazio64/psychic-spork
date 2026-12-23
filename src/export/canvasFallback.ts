@@ -145,6 +145,8 @@ function wrapCaptionLines(
 function drawCanvasCaption(
   ctx: CanvasRenderingContext2D,
   cap: CaptionStyle,
+  fontSizePx: number,
+  paddingYPx: number,
   rawText: string,
   boxX: number,
   boxY: number,
@@ -158,25 +160,25 @@ function drawCanvasCaption(
   const italic = cap.italic ? 'italic ' : '';
 
   ctx.save();
-  ctx.font = `${italic}${weight} ${cap.fontSize}px ${family}`;
+  ctx.font = `${italic}${weight} ${fontSizePx}px ${family}`;
 
   const padX =
     mode === 'inside'
-      ? Math.max(8, Math.round(cap.fontSize * 0.6))
-      : Math.max(6, Math.round(cap.fontSize * 0.4));
+      ? Math.max(8, Math.round(fontSizePx * 0.6))
+      : Math.max(6, Math.round(fontSizePx * 0.4));
   const maxTextW = Math.max(16, boxW - padX * 2);
   const lines = wrapCaptionLines(ctx, display, maxTextW, cap.maxLines);
-  const lineH = Math.round(cap.fontSize * 1.3);
+  const lineH = Math.round(fontSizePx * 1.3);
   const textBlockH = lines.length * lineH;
 
   const innerFadePad =
     mode === 'inside' && cap.bgMode === 'gradient'
-      ? Math.round(cap.paddingY * 1.85 + cap.fontSize * 0.55)
+      ? Math.round(paddingYPx * 1.85 + fontSizePx * 0.55)
       : mode === 'inside'
-        ? cap.paddingY
-        : Math.max(3, Math.round(cap.paddingY * 0.55));
+        ? paddingYPx
+        : Math.max(3, Math.round(paddingYPx * 0.55));
   const outerPad =
-    mode === 'inside' ? cap.paddingY : Math.max(3, Math.round(cap.paddingY * 0.55));
+    mode === 'inside' ? paddingYPx : Math.max(3, Math.round(paddingYPx * 0.55));
 
   const bandH =
     mode === 'inside'
@@ -262,8 +264,8 @@ export async function renderCollageCanvas2D(
   fillBackground(ctx, project.globalStyle.background, 0, 0, metrics.canvasWidth, metrics.canvasHeight);
 
   const visibleItems = project.items.slice(0, metrics.totalSlots);
-  const padL = project.globalStyle.outerPadding.left;
-  const padT = project.globalStyle.outerPadding.top;
+  const padL = metrics.outerPaddingPx.left;
+  const padT = metrics.outerPaddingPx.top;
 
   for (let i = 0; i < visibleItems.length; i++) {
     const item = visibleItems[i];
@@ -271,13 +273,13 @@ export async function renderCollageCanvas2D(
 
     const col = i % metrics.cols;
     const row = Math.floor(i / metrics.cols);
-    const sx = padL + col * (metrics.slotWidth + project.globalStyle.gapX);
-    const cellY = padT + row * (metrics.rowHeight + project.globalStyle.gapY);
+    const sx = padL + col * (metrics.slotWidth + metrics.gapXPx);
+    const cellY = padT + row * (metrics.rowHeight + metrics.gapYPx);
     const sy = cellY + metrics.extraTop;
     const sw = metrics.slotWidth;
     const sh = metrics.slotHeight;
 
-    const resolved = resolveSlotStyle(project.globalStyle, item.styleOverride);
+    const resolved = resolveSlotStyle(project.globalStyle, item.styleOverride, metrics.slotHeight);
     const rawCaptionBase =
       resolved.captionText?.trim() ||
       item.tmdb?.title ||
@@ -308,19 +310,19 @@ export async function renderCollageCanvas2D(
       sy,
       sw,
       sh,
-      resolved.border.radius.topLeft,
-      resolved.border.radius.topRight,
-      resolved.border.radius.bottomRight,
-      resolved.border.radius.bottomLeft,
+      resolved.borderRadiusPx.topLeft,
+      resolved.borderRadiusPx.topRight,
+      resolved.borderRadiusPx.bottomRight,
+      resolved.borderRadiusPx.bottomLeft,
     );
     ctx.save();
     ctx.clip();
     fillBackground(ctx, resolved.slotBackground, sx, sy, sw, sh);
 
-    const innerX = sx + resolved.slotPadding.left;
-    const innerY = sy + resolved.slotPadding.top;
-    const innerW = Math.max(1, sw - resolved.slotPadding.left - resolved.slotPadding.right);
-    const innerH = Math.max(1, sh - resolved.slotPadding.top - resolved.slotPadding.bottom);
+    const innerX = sx + resolved.slotPaddingPx.left;
+    const innerY = sy + resolved.slotPaddingPx.top;
+    const innerW = Math.max(1, sw - resolved.slotPaddingPx.left - resolved.slotPaddingPx.right);
+    const innerH = Math.max(1, sh - resolved.slotPaddingPx.top - resolved.slotPaddingPx.bottom);
 
     const dataUrl = hydratedUrls[item.slotId];
     if (dataUrl) {
@@ -353,7 +355,18 @@ export async function renderCollageCanvas2D(
     }
 
     if (resolved.caption.enabled && resolved.caption.placement === 'inside' && captionTitle) {
-      drawCanvasCaption(ctx, resolved.caption, fullCaptionText, sx, sy, sw, sh, 'inside');
+      drawCanvasCaption(
+        ctx,
+        resolved.caption,
+        resolved.captionFontSizePx,
+        resolved.captionPaddingYPx,
+        fullCaptionText,
+        sx,
+        sy,
+        sw,
+        sh,
+        'inside',
+      );
     }
 
     ctx.restore();
@@ -365,10 +378,10 @@ export async function renderCollageCanvas2D(
         sy + resolved.border.width / 2,
         sw - resolved.border.width,
         sh - resolved.border.width,
-        resolved.border.radius.topLeft,
-        resolved.border.radius.topRight,
-        resolved.border.radius.bottomRight,
-        resolved.border.radius.bottomLeft,
+        resolved.borderRadiusPx.topLeft,
+        resolved.borderRadiusPx.topRight,
+        resolved.borderRadiusPx.bottomRight,
+        resolved.borderRadiusPx.bottomLeft,
       );
       ctx.strokeStyle = resolved.border.color;
       ctx.lineWidth = resolved.border.width;
@@ -383,6 +396,8 @@ export async function renderCollageCanvas2D(
         drawCanvasCaption(
           ctx,
           resolved.caption,
+          resolved.captionFontSizePx,
+          resolved.captionPaddingYPx,
           fullCaptionText,
           sx,
           cellY,
@@ -394,6 +409,8 @@ export async function renderCollageCanvas2D(
         drawCanvasCaption(
           ctx,
           resolved.caption,
+          resolved.captionFontSizePx,
+          resolved.captionPaddingYPx,
           fullCaptionText,
           sx,
           sy + sh,
