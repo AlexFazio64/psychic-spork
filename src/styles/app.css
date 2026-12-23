@@ -697,6 +697,42 @@ html.is-reordering-slots * {
   user-select: none;
 }
 
+.slot-order-bar,
+.slot-filter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+.slot-order-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.slot-filter-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.slot-order-row .select,
+.slot-filter-row .select {
+  height: 28px;
+  padding: 0 6px;
+  font-size: 11.5px;
+}
+
+.slot-drag-handle:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
 .slot-list {
   display: flex;
   flex-direction: column;

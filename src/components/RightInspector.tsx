@@ -9,6 +9,8 @@ import {
   Italic,
   Paintbrush,
   RotateCcw,
+  Shuffle,
+  Undo2,
 } from 'lucide-react';
 import { GOOGLE_FONT_GROUPS } from '../domain/fonts.ts';
 import { CANVAS_PRESETS } from '../domain/layout.ts';
@@ -21,6 +23,7 @@ import {
   type CaptionFontFamily,
   type CaptionFontWeight,
   type CaptionStyle,
+  type LastRowAlign,
   type ObjectFitMode,
   type ShadowPreset,
   type SizeUnit,
@@ -58,7 +61,7 @@ interface RightInspectorProps {
 }
 
 export function RightInspector({ jumpRequest }: RightInspectorProps) {
-  const { state, metrics, selectedSlot, dispatch, openImagePickerForSlot } = useStudio();
+  const { state, metrics, selectedSlot, dispatch, notify, openImagePickerForSlot } = useStudio();
   const [tab, setTab] = useState<InspectorTab>('grid');
   const [scope, setScope] = useState<'global' | 'slot'>('global');
 
@@ -224,6 +227,62 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
               {metrics.emptySlots > 0 && state.project.items.length > 0 && (
                 <div className="stat-sub">
                   Celle libere nella griglia: {metrics.emptySlots}
+                </div>
+              )}
+
+              <div className="field">
+                <span className="field-label">Allineamento ultima riga</span>
+                <div className="filter-chips" role="group" aria-label="Allineamento ultima riga">
+                  {(
+                    [
+                      ['start', 'Sinistra'],
+                      ['center', 'Centro'],
+                      ['end', 'Destra'],
+                    ] as Array<[LastRowAlign, string]>
+                  ).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      className={`chip-btn ${(grid.lastRowAlign ?? 'start') === value ? 'active' : ''}`}
+                      onClick={() =>
+                        dispatch({
+                          type: 'UPDATE_GRID',
+                          patch: { lastRowAlign: value },
+                        })
+                      }
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {state.project.items.length > 1 && (
+                <div className="inline-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => {
+                      dispatch({ type: 'SHUFFLE_SLOTS' });
+                      notify('Posizione degli slot mescolata. Usa "Annulla" per ripristinare.', 'info');
+                    }}
+                  >
+                    <Shuffle size={13} />
+                    <span>Mescola slot</span>
+                  </button>
+                  {state.previousItemsOrder && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => {
+                        dispatch({ type: 'UNDO_ITEMS_ORDER' });
+                        notify('Ordine precedente ripristinato.', 'info');
+                      }}
+                    >
+                      <Undo2 size={13} />
+                      <span>Annulla</span>
+                    </button>
+                  )}
                 </div>
               )}
             </section>

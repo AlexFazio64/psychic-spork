@@ -2,7 +2,7 @@ import React, { useEffect, useMemo } from 'react';
 import { Film, SkipForward } from 'lucide-react';
 import { buildTmdbImageUrl } from '../api/tmdb.ts';
 import { ensureGoogleFontsLoaded } from '../domain/fonts.ts';
-import type { GridMetrics } from '../domain/layout.ts';
+import { computeLastRowOffsetPx, type GridMetrics } from '../domain/layout.ts';
 import {
   backgroundToCss,
   buildScopedCss,
@@ -119,7 +119,17 @@ export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererP
     }, [usedFontIdsKey]);
 
     const visibleItems = project.items.slice(0, metrics.totalSlots);
-    const emptyCellsCount = Math.max(0, metrics.totalSlots - visibleItems.length);
+    const { lastRowStartIndex, offsetPx: lastRowOffsetPx } = computeLastRowOffsetPx(
+      visibleItems.length,
+      metrics.cols,
+      metrics.slotWidth,
+      metrics.gapXPx,
+      project.grid.lastRowAlign ?? 'start',
+    );
+    const emptyCellsCount =
+      lastRowOffsetPx > 0
+        ? Math.max(0, metrics.totalSlots - Math.ceil(visibleItems.length / metrics.cols) * metrics.cols)
+        : Math.max(0, metrics.totalSlots - visibleItems.length);
     const emptyRadiusPx = resolveRadiusPx(
       project.globalStyle.border.radius,
       project.globalStyle.border.radiusUnit,
@@ -165,7 +175,7 @@ export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererP
               alignContent: 'center',
             }}
           >
-            {visibleItems.map((item) => {
+            {visibleItems.map((item, itemIndex) => {
               if (excludedSlotIds?.has(item.slotId)) {
                 return (
                   <div
@@ -251,6 +261,12 @@ export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererP
                 </div>
               );
 
+              const rowShift = itemIndex >= lastRowStartIndex ? lastRowOffsetPx : 0;
+              const transformParts: string[] = [];
+              if (rowShift !== 0) transformParts.push(`translateX(${rowShift}px)`);
+              if (resolved.rotation !== 0) transformParts.push(`rotate(${resolved.rotation}deg)`);
+              const cellTransform = transformParts.length > 0 ? transformParts.join(' ') : undefined;
+
               return (
                 <div
                   key={item.slotId}
@@ -259,7 +275,7 @@ export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererP
                   style={{
                     width: `${metrics.slotWidth}px`,
                     height: `${metrics.rowHeight}px`,
-                    transform: resolved.rotation !== 0 ? `rotate(${resolved.rotation}deg)` : undefined,
+                    transform: cellTransform,
                   }}
                   onClick={
                     interactive && enableNativeDrag ? () => onSelectSlot?.(item.slotId) : undefined

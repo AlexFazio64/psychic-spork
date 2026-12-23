@@ -274,3 +274,25 @@ export async function getMovieImages(
 
   return [...posters, ...backdrops];
 }
+
+interface TmdbMovieDetailsResponse {
+  runtime?: number | null;
+}
+
+/**
+ * Recupera la durata (in minuti) di un film da TMDB con cache locale in IndexedDB.
+ */
+export async function getMovieRuntime(
+  movieId: number,
+  settings: AppSettings,
+): Promise<number | null> {
+  const data = await fetchTmdbJson<TmdbMovieDetailsResponse>(
+    `/movie/${movieId}`,
+    { language: settings.primaryLanguage || 'it-IT' },
+    settings,
+  );
+  if (typeof data.runtime === 'number' && Number.isFinite(data.runtime) && data.runtime > 0) {
+    return Math.round(data.runtime);
+  }
+  return null;
+}

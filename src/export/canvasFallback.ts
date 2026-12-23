@@ -1,4 +1,4 @@
-import type { GridMetrics } from '../domain/layout.ts';
+import { computeLastRowOffsetPx, type GridMetrics } from '../domain/layout.ts';
 import {
   captionFontFamilyToCss,
   captionFontWeightToCss,
@@ -264,6 +264,13 @@ export async function renderCollageCanvas2D(
   fillBackground(ctx, project.globalStyle.background, 0, 0, metrics.canvasWidth, metrics.canvasHeight);
 
   const visibleItems = project.items.slice(0, metrics.totalSlots);
+  const { lastRowStartIndex, offsetPx: lastRowOffsetPx } = computeLastRowOffsetPx(
+    visibleItems.length,
+    metrics.cols,
+    metrics.slotWidth,
+    metrics.gapXPx,
+    project.grid.lastRowAlign ?? 'start',
+  );
   const padL = metrics.outerPaddingPx.left;
   const padT = metrics.outerPaddingPx.top;
 
@@ -273,7 +280,8 @@ export async function renderCollageCanvas2D(
 
     const col = i % metrics.cols;
     const row = Math.floor(i / metrics.cols);
-    const sx = padL + col * (metrics.slotWidth + metrics.gapXPx);
+    const rowShift = i >= lastRowStartIndex ? lastRowOffsetPx : 0;
+    const sx = padL + col * (metrics.slotWidth + metrics.gapXPx) + rowShift;
     const cellY = padT + row * (metrics.rowHeight + metrics.gapYPx);
     const sy = cellY + metrics.extraTop;
     const sw = metrics.slotWidth;

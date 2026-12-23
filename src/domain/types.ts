@@ -50,6 +50,7 @@ export type ShadowPreset = 'none' | 'soft' | 'medium' | 'dramatic' | 'inset';
 export type ObjectFitMode = 'cover' | 'contain' | 'fill';
 
 export type SizingMode = 'fixed-canvas' | 'fixed-slot' | 'auto-fit';
+export type LastRowAlign = 'start' | 'center' | 'end';
 
 export interface GridConfig {
   sizingMode: SizingMode;
@@ -61,6 +62,7 @@ export interface GridConfig {
   slotHeight: number;
   targetAspectRatio: string;
   slotAspectRatio: string;
+  lastRowAlign: LastRowAlign;
 }
 
 export type CaptionPlacement = 'inside' | 'outside';
@@ -160,6 +162,7 @@ export interface TmdbMovieRef {
   originalLanguage: string;
   posterPath?: string | null;
   backdropPath?: string | null;
+  runtime?: number | null;
 }
 
 export type SlotStatus = 'confirmed' | 'skipped' | 'placeholder' | 'manual' | 'not_found';
@@ -355,6 +358,7 @@ export function createDefaultGrid(): GridConfig {
     slotHeight: 600,
     targetAspectRatio: '16:9',
     slotAspectRatio: '2:3',
+    lastRowAlign: 'start',
   };
 }
 
