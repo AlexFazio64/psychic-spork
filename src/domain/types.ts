@@ -94,6 +94,46 @@ export interface CaptionStyle {
   maxLines: 1 | 2;
 }
 
+export type YearBadgePosition =
+  | 'top-left'
+  | 'top-center'
+  | 'top-right'
+  | 'center-left'
+  | 'center'
+  | 'center-right'
+  | 'bottom-left'
+  | 'bottom-center'
+  | 'bottom-right'
+  | 'full-slot';
+export type YearBadgeFormat = 'YYYY' | 'YY_SPLIT' | 'YY';
+export type YearBadgeRotation = 0 | 90;
+
+export interface YearBadgeStyle {
+  enabled: boolean;
+  format: YearBadgeFormat;
+  rotation: YearBadgeRotation;
+  parentheses: boolean;
+  position: YearBadgePosition;
+  fontFamily: CaptionFontFamily;
+  fontWeight: CaptionFontWeight;
+  italic: boolean;
+  fontSize: number;
+  fontSizeUnit: SizeUnit;
+  letterSpacing: number;
+  color: string;
+  textOpacity: number;
+  bgColor: string;
+  bgOpacity: number;
+  paddingX: number;
+  paddingY: number;
+  paddingUnit: SizeUnit;
+  offsetX: number;
+  offsetY: number;
+  offsetUnit: SizeUnit;
+  borderRadius: number;
+  borderRadiusUnit: SizeUnit;
+}
+
 export interface GlobalStyle {
   background: BackgroundStyle;
   outerPadding: BoxSpacing;
@@ -110,6 +150,7 @@ export interface GlobalStyle {
   objectFit: ObjectFitMode;
   objectPosition: string;
   caption: CaptionStyle;
+  yearBadge: YearBadgeStyle;
   customCss: string;
 }
 
@@ -131,6 +172,7 @@ export interface SlotStyleOverride {
   zoom?: number;
   rotation?: number;
   caption?: Partial<CaptionStyle>;
+  yearBadge?: Partial<YearBadgeStyle>;
   captionText?: string;
 }
 
@@ -308,6 +350,34 @@ export function createDefaultCaptionStyle(): CaptionStyle {
   };
 }
 
+export function createDefaultYearBadgeStyle(): YearBadgeStyle {
+  return {
+    enabled: false,
+    format: 'YYYY',
+    rotation: 0,
+    parentheses: false,
+    position: 'top-right',
+    fontFamily: 'mono',
+    fontWeight: 'bold',
+    italic: false,
+    fontSize: 4.5,
+    fontSizeUnit: 'pct',
+    letterSpacing: 0.04,
+    color: '#f5f2eb',
+    textOpacity: 1,
+    bgColor: '#0a0a0d',
+    bgOpacity: 0.72,
+    paddingX: 2.2,
+    paddingY: 1.2,
+    paddingUnit: 'pct',
+    offsetX: 3,
+    offsetY: 3,
+    offsetUnit: 'pct',
+    borderRadius: 1.2,
+    borderRadiusUnit: 'pct',
+  };
+}
+
 export function createDefaultGlobalStyle(): GlobalStyle {
   return {
     background: {
@@ -343,6 +413,7 @@ export function createDefaultGlobalStyle(): GlobalStyle {
     objectFit: 'cover',
     objectPosition: '50% 50%',
     caption: createDefaultCaptionStyle(),
+    yearBadge: createDefaultYearBadgeStyle(),
     customCss: '',
   };
 }

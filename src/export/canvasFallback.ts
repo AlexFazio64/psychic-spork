@@ -3,8 +3,11 @@ import {
   captionFontFamilyToCss,
   captionFontWeightToCss,
   formatCaptionLabel,
+  formatYearBadgeText,
+  getYearBadgeAlignment,
   hexToRgba,
   resolveSlotStyle,
+  type ResolvedSlotStyle,
 } from '../domain/styles.ts';
 import type { BackgroundStyle, CaptionStyle, Project } from '../domain/types.ts';
 
@@ -239,6 +242,94 @@ function drawCanvasCaption(
   ctx.restore();
 }
 
+function drawCanvasYearBadge(
+  ctx: CanvasRenderingContext2D,
+  resolved: ResolvedSlotStyle,
+  releaseYear: number | null | undefined,
+  sx: number,
+  sy: number,
+  sw: number,
+  sh: number,
+) {
+  const yb = resolved.yearBadge;
+  if (!yb.enabled) return;
+  const formatted = formatYearBadgeText(releaseYear, yb.format, yb.parentheses);
+  if (!formatted) return;
+
+  const align = getYearBadgeAlignment(yb.position);
+  const weight = captionFontWeightToCss(yb.fontWeight);
+  const family = captionFontFamilyToCss(yb.fontFamily);
+  const italic = yb.italic ? 'italic ' : '';
+  const fontSize = resolved.yearBadgeFontSizePx;
+  const lineH = fontSize * 1.05;
+
+  ctx.save();
+  ctx.font = `${italic}${weight} ${fontSize}px ${family}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  const maxLineW = Math.max(
+    ...formatted.lines.map((line) => ctx.measureText(line).width),
+    1,
+  );
+  const textBlockH = formatted.lines.length * lineH;
+
+  if (align.fullSlot) {
+    if (yb.bgOpacity > 0) {
+      ctx.fillStyle = hexToRgba(yb.bgColor, yb.bgOpacity);
+      ctx.fillRect(sx, sy, sw, sh);
+    }
+    ctx.fillStyle = hexToRgba(yb.color, yb.textOpacity);
+    ctx.translate(sx + sw / 2, sy + sh / 2);
+    if (yb.rotation === 90) {
+      ctx.rotate(-Math.PI / 2);
+    }
+    const startY = -((formatted.lines.length - 1) * lineH) / 2;
+    formatted.lines.forEach((line, idx) => {
+      ctx.fillText(line, 0, startY + idx * lineH);
+    });
+    ctx.restore();
+    return;
+  }
+
+  const boxW = maxLineW + resolved.yearBadgePaddingXPx * 2;
+  const boxH = textBlockH + resolved.yearBadgePaddingYPx * 2;
+  const visualW = yb.rotation === 90 ? boxH : boxW;
+  const visualH = yb.rotation === 90 ? boxW : boxH;
+
+  const cx =
+    align.horizontal === 'left'
+      ? sx + resolved.yearBadgeOffsetXPx + visualW / 2
+      : align.horizontal === 'right'
+        ? sx + sw - resolved.yearBadgeOffsetXPx - visualW / 2
+        : sx + sw / 2;
+  const cy =
+    align.vertical === 'top'
+      ? sy + resolved.yearBadgeOffsetYPx + visualH / 2
+      : align.vertical === 'bottom'
+        ? sy + sh - resolved.yearBadgeOffsetYPx - visualH / 2
+        : sy + sh / 2;
+
+  ctx.translate(cx, cy);
+  if (yb.rotation === 90) {
+    ctx.rotate(-Math.PI / 2);
+  }
+
+  if (yb.bgOpacity > 0) {
+    const r = resolved.yearBadgeRadiusPx;
+    roundedRectPath(ctx, -boxW / 2, -boxH / 2, boxW, boxH, r, r, r, r);
+    ctx.fillStyle = hexToRgba(yb.bgColor, yb.bgOpacity);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = hexToRgba(yb.color, yb.textOpacity);
+  const startY = -((formatted.lines.length - 1) * lineH) / 2;
+  formatted.lines.forEach((line, idx) => {
+    ctx.fillText(line, 0, startY + idx * lineH);
+  });
+  ctx.restore();
+}
+
 /**
  * Fallback Canvas 2D ad alte prestazioni per l'export PNG lossless.
  */
@@ -376,6 +467,8 @@ export async function renderCollageCanvas2D(
         'inside',
       );
     }
+
+    drawCanvasYearBadge(ctx, resolved, item.tmdb?.releaseYear, sx, sy, sw, sh);
 
     ctx.restore();
 

@@ -11,6 +11,9 @@ import {
   captionFontWeightToCss,
   captionTextShadowToCss,
   formatCaptionLabel,
+  formatYearBadgeText,
+  getYearBadgeAlignment,
+  hexToRgba,
   radiusToCss,
   resolveRadiusPx,
   resolveSlotStyle,
@@ -106,12 +109,19 @@ export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererP
     const usedFontIdsKey = useMemo(() => {
       const ids = new Set<string>();
       ids.add(project.globalStyle.caption.fontFamily);
+      ids.add(project.globalStyle.yearBadge.fontFamily);
       for (const item of project.items) {
         const slotFont = item.styleOverride.caption?.fontFamily;
         if (slotFont) ids.add(slotFont);
+        const badgeFont = item.styleOverride.yearBadge?.fontFamily;
+        if (badgeFont) ids.add(badgeFont);
       }
       return Array.from(ids).sort().join(',');
-    }, [project.globalStyle.caption.fontFamily, project.items]);
+    }, [
+      project.globalStyle.caption.fontFamily,
+      project.globalStyle.yearBadge.fontFamily,
+      project.items,
+    ]);
 
     useEffect(() => {
       if (!usedFontIdsKey) return;
@@ -365,6 +375,110 @@ export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererP
                     </div>
 
                     {showCaption && cap.placement === 'inside' && renderCaption('inside')}
+
+                    {resolved.yearBadge.enabled && (() => {
+                      const yb = resolved.yearBadge;
+                      const formatted = formatYearBadgeText(
+                        item.tmdb?.releaseYear,
+                        yb.format,
+                        yb.parentheses,
+                      );
+                      if (!formatted) return null;
+                      const align = getYearBadgeAlignment(yb.position);
+                      const bgCss =
+                        yb.bgOpacity > 0 ? hexToRgba(yb.bgColor, yb.bgOpacity) : 'transparent';
+                      const textCss = hexToRgba(yb.color, yb.textOpacity);
+                      const baseFontStyle: React.CSSProperties = {
+                        fontFamily: captionFontFamilyToCss(yb.fontFamily),
+                        fontWeight: captionFontWeightToCss(yb.fontWeight),
+                        fontStyle: yb.italic ? 'italic' : 'normal',
+                        fontSize: `${resolved.yearBadgeFontSizePx}px`,
+                        letterSpacing: `${yb.letterSpacing}em`,
+                        color: textCss,
+                        lineHeight: 1.05,
+                        textAlign: 'center',
+                      };
+
+                      if (align.fullSlot) {
+                        return (
+                          <div
+                            className="collage-year-badge is-full-slot"
+                            style={{
+                              position: 'absolute',
+                              inset: 0,
+                              zIndex: 3,
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              background: bgCss,
+                              pointerEvents: 'none',
+                            }}
+                          >
+                            <div
+                              style={{
+                                ...baseFontStyle,
+                                transform: yb.rotation === 90 ? 'rotate(-90deg)' : undefined,
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {formatted.lines.map((line, li) => (
+                                <div key={li}>{line}</div>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      const posStyle: React.CSSProperties = {
+                        position: 'absolute',
+                        zIndex: 3,
+                        pointerEvents: 'none',
+                        padding: `${resolved.yearBadgePaddingYPx}px ${resolved.yearBadgePaddingXPx}px`,
+                        borderRadius: `${resolved.yearBadgeRadiusPx}px`,
+                        background: bgCss,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        ...baseFontStyle,
+                      };
+
+                      const tx: string[] = [];
+                      if (align.vertical === 'top') {
+                        posStyle.top = `${resolved.yearBadgeOffsetYPx}px`;
+                      } else if (align.vertical === 'bottom') {
+                        posStyle.bottom = `${resolved.yearBadgeOffsetYPx}px`;
+                      } else {
+                        posStyle.top = '50%';
+                        tx.push('translateY(-50%)');
+                      }
+
+                      if (align.horizontal === 'left') {
+                        posStyle.left = `${resolved.yearBadgeOffsetXPx}px`;
+                      } else if (align.horizontal === 'right') {
+                        posStyle.right = `${resolved.yearBadgeOffsetXPx}px`;
+                      } else {
+                        posStyle.left = '50%';
+                        tx.push('translateX(-50%)');
+                      }
+
+                      if (yb.rotation === 90) {
+                        tx.push('rotate(-90deg)');
+                      }
+                      if (tx.length > 0) {
+                        posStyle.transform = tx.join(' ');
+                      }
+
+                      return (
+                        <div className="collage-year-badge" style={posStyle}>
+                          {formatted.lines.map((line, li) => (
+                            <div key={li} style={{ whiteSpace: 'nowrap' }}>
+                              {line}
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {metrics.extraBottom > 0 && (
