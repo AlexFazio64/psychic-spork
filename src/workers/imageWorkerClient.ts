@@ -48,7 +48,6 @@ function getWorker(): Worker | null {
       }
     };
     worker.onerror = () => {
-      // Disabilita il worker se il browser non riesce a caricarlo e ripiega sul main thread
       workerDisabled = true;
       workerInstance = null;
       for (const [, entry] of pending) {
@@ -67,7 +66,9 @@ function getWorker(): Worker | null {
 type RequestPayload =
   | Omit<Extract<ImageWorkerRequest, { type: 'extract-color' }>, 'id'>
   | Omit<Extract<ImageWorkerRequest, { type: 'create-thumbnail' }>, 'id'>
-  | Omit<Extract<ImageWorkerRequest, { type: 'render-ambient-bg' }>, 'id'>;
+  | Omit<Extract<ImageWorkerRequest, { type: 'decode-image' }>, 'id'>
+  | Omit<Extract<ImageWorkerRequest, { type: 'render-ambient-bg' }>, 'id'>
+  | Omit<Extract<ImageWorkerRequest, { type: 'render-ambient-bitmap' }>, 'id'>;
 
 function callWorker<T>(payload: RequestPayload): Promise<T> {
   const worker = getWorker();
@@ -97,10 +98,6 @@ export function clearAmbientBgCache(): void {
   ambientBgCache.clear();
 }
 
-/**
- * Estrae il colore dominante (RGB + HSL + hex) preferendo il Web Worker con OffscreenCanvas
- * e facendo fallback automatico sul main thread se necessario.
- */
 export async function extractDominantColorOffThread(
   src: string,
   useCrossOrigin = true,
@@ -119,16 +116,13 @@ export async function extractDominantColorOffThread(
       setCachedDominantColor(src, result);
       return result;
     } catch {
-      // Fallback sul main thread (es. URL non fetchabile dal worker o CORS strict)
+      // Fallback sul main thread
     }
   }
 
   return extractDominantColorMainThread(src, useCrossOrigin);
 }
 
-/**
- * Estrae i colori dominanti per un batch di slot con concorrenza controllata e cache.
- */
 export async function extractDominantColorsBatch(
   entries: Array<{ slotId: string; src: string; isLocal?: boolean }>,
   concurrency = 4,
@@ -152,10 +146,50 @@ export async function extractDominantColorsBatch(
   return out;
 }
 
-/**
- * Misura dimensioni originali e genera una thumbnail locale off-thread (se supportato),
- * con fallback sicuro sul main thread tramite <img>.
- */
+export async function decodeImageBitmapOffThread(
+  src: string,
+  options: { maxWidth?: number; useCrossOrigin?: boolean } = {},
+): Promise<{ bitmap: ImageBitmap; width: number; height: number } | null> {
+  if (!src) return null;
+
+  if (supportsImageWorker()) {
+    try {
+      const res = await callWorker<{ bitmap: ImageBitmap; width: number; height: number } | null>({
+        type: 'decode-image',
+        src,
+        maxWidth: options.maxWidth,
+        useCrossOrigin: options.useCrossOrigin,
+      });
+      if (res) return res;
+    } catch {
+      // Fallback sotto
+    }
+  }
+
+  if (typeof fetch === 'function' && typeof createImageBitmap === 'function') {
+    try {
+      const isLocal = src.startsWith('blob:') || src.startsWith('data:');
+      const response = await fetch(
+        src,
+        isLocal
+          ? undefined
+          : {
+              mode: options.useCrossOrigin === false ? 'no-cors' : 'cors',
+              credentials: 'omit',
+            },
+      );
+      if (!response.ok) return null;
+      const blob = await response.blob();
+      const bitmap = await createImageBitmap(blob);
+      return { bitmap, width: bitmap.width, height: bitmap.height };
+    } catch {
+      return null;
+    }
+  }
+
+  return null;
+}
+
 export async function inspectAndThumbnailLocalBlob(
   blob: Blob,
   maxSize = 320,
@@ -202,7 +236,7 @@ export interface AmbientRenderParams {
   aspectRatio: number;
 }
 
-function renderAmbientBgMainThread(params: AmbientRenderParams): string | null {
+function renderAmbientBgCanvasMainThread(params: AmbientRenderParams): HTMLCanvasElement | null {
   if (typeof document === 'undefined') return null;
   const cols = Math.max(1, Math.floor(params.cols));
   const rows = Math.max(1, Math.floor(params.rows));
@@ -227,8 +261,8 @@ function renderAmbientBgMainThread(params: AmbientRenderParams): string | null {
     }
   }
 
-  const outW = safeAspect >= 1 ? 160 : Math.max(48, Math.round(160 * safeAspect));
-  const outH = safeAspect >= 1 ? Math.max(48, Math.round(160 / safeAspect)) : 160;
+  const outW = safeAspect >= 1 ? 180 : Math.max(48, Math.round(180 * safeAspect));
+  const outH = safeAspect >= 1 ? Math.max(48, Math.round(180 / safeAspect)) : 180;
   const outCanvas = document.createElement('canvas');
   outCanvas.width = outW;
   outCanvas.height = outH;
@@ -250,17 +284,50 @@ function renderAmbientBgMainThread(params: AmbientRenderParams): string | null {
     outCtx.drawImage(srcCanvas, 0, 0, outW, outH);
   }
 
+  return outCanvas;
+}
+
+export async function renderAmbientBgBitmap(
+  params: AmbientRenderParams,
+): Promise<ImageBitmap | null> {
+  const blurAmount = params.blurAmount ?? 65;
+  const saturationPct = params.saturationPct ?? 120;
+  const brightnessPct = params.brightnessPct ?? 55;
+
+  if (supportsImageWorker()) {
+    try {
+      const { bitmap } = await callWorker<{ bitmap: ImageBitmap }>({
+        type: 'render-ambient-bitmap',
+        cols: params.cols,
+        rows: params.rows,
+        colors: params.colors,
+        fallbackHex: params.fallbackHex,
+        blurAmount,
+        saturationPct,
+        brightnessPct,
+        aspectRatio: params.aspectRatio,
+      });
+      return bitmap;
+    } catch {
+      // Fallback sul main thread
+    }
+  }
+
+  if (typeof createImageBitmap !== 'function') return null;
+  const canvas = renderAmbientBgCanvasMainThread({
+    ...params,
+    blurAmount,
+    saturationPct,
+    brightnessPct,
+  });
+  if (!canvas) return null;
   try {
-    return outCanvas.toDataURL('image/png');
+    return await createImageBitmap(canvas);
   } catch {
     return null;
   }
 }
 
-/**
- * Genera (con cache) una data URL PNG leggera dello sfondo ambient blur
- * sfruttando OffscreenCanvas nel Web Worker (o fallback su canvas main-thread).
- */
 export async function renderAmbientBgDataUrl(params: AmbientRenderParams): Promise<string | null> {
   const blurAmount = params.blurAmount ?? 65;
   const saturationPct = params.saturationPct ?? 120;
@@ -291,14 +358,18 @@ export async function renderAmbientBgDataUrl(params: AmbientRenderParams): Promi
     }
   }
 
-  const fallback = renderAmbientBgMainThread({
+  const canvas = renderAmbientBgCanvasMainThread({
     ...params,
     blurAmount,
     saturationPct,
     brightnessPct,
   });
-  if (fallback) {
-    ambientBgCache.set(cacheKey, fallback);
+  if (!canvas) return null;
+  try {
+    const dataUrl = canvas.toDataURL('image/png');
+    ambientBgCache.set(cacheKey, dataUrl);
+    return dataUrl;
+  } catch {
+    return null;
   }
-  return fallback;
 }

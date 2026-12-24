@@ -287,8 +287,8 @@ export function SettingsModal({ open, initialTab = 'api', onClose }: SettingsMod
                         })
                       }
                     >
-                      <option value="balanced">Bilanciata (w780, veloce)</option>
-                      <option value="original">Originale (massima qualità)</option>
+                      <option value="balanced">Adattiva (LOD automatico, consigliata)</option>
+                      <option value="original">Originale allo zoom-in (panoramica leggera)</option>
                     </select>
                   </label>
                   <NumericField

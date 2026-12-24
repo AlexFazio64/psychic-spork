@@ -20,7 +20,26 @@ export type ImageWorkerRequest =
     }
   | {
       id: number;
+      type: 'decode-image';
+      src: string;
+      maxWidth?: number;
+      useCrossOrigin?: boolean;
+    }
+  | {
+      id: number;
       type: 'render-ambient-bg';
+      cols: number;
+      rows: number;
+      colors: string[];
+      fallbackHex: string;
+      blurAmount: number; // 0..100
+      saturationPct: number; // 0..200
+      brightnessPct: number; // 20..150
+      aspectRatio: number; // width / height
+    }
+  | {
+      id: number;
+      type: 'render-ambient-bitmap';
       cols: number;
       rows: number;
       colors: string[];
@@ -38,12 +57,18 @@ export type ImageWorkerResponse =
       ok: true;
       result: { width: number; height: number; thumbnailBlob: Blob | null };
     }
+  | {
+      id: number;
+      ok: true;
+      result: { bitmap: ImageBitmap; width: number; height: number } | null;
+    }
   | { id: number; ok: true; result: { blob: Blob } }
+  | { id: number; ok: true; result: { bitmap: ImageBitmap } }
   | { id: number; ok: false; error: string };
 
 interface MinimalWorkerScope {
   onmessage: ((event: MessageEvent<ImageWorkerRequest>) => void) | null;
-  postMessage: (message: ImageWorkerResponse) => void;
+  postMessage: (message: ImageWorkerResponse, transfer?: Transferable[]) => void;
 }
 
 const workerScope = self as unknown as MinimalWorkerScope;
@@ -119,19 +144,78 @@ async function handleCreateThumbnail(
   }
 }
 
-async function handleRenderAmbientBg(
-  req: Extract<ImageWorkerRequest, { type: 'render-ambient-bg' }>,
-): Promise<{ blob: Blob }> {
+async function handleDecodeImage(
+  req: Extract<ImageWorkerRequest, { type: 'decode-image' }>,
+): Promise<{ bitmap: ImageBitmap; width: number; height: number } | null> {
+  if (typeof createImageBitmap !== 'function' || !req.src) {
+    return null;
+  }
+
+  const isLocalUrl = req.src.startsWith('blob:') || req.src.startsWith('data:');
+  const response = await fetch(
+    req.src,
+    isLocalUrl
+      ? undefined
+      : {
+          mode: req.useCrossOrigin === false ? 'no-cors' : 'cors',
+          credentials: 'omit',
+        },
+  );
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+  const blob = await response.blob();
+
+  let bitmap = await createImageBitmap(blob);
+  if (req.maxWidth && req.maxWidth > 0 && bitmap.width > req.maxWidth * 1.15) {
+    const targetW = Math.max(1, Math.round(req.maxWidth));
+    const targetH = Math.max(1, Math.round((bitmap.height * targetW) / Math.max(1, bitmap.width)));
+    try {
+      const resized = await createImageBitmap(blob, {
+        resizeWidth: targetW,
+        resizeHeight: targetH,
+        resizeQuality: 'high',
+      });
+      bitmap.close();
+      bitmap = resized;
+    } catch {
+      if (typeof OffscreenCanvas !== 'undefined') {
+        const canvas = new OffscreenCanvas(targetW, targetH);
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(bitmap, 0, 0, targetW, targetH);
+          const resized = canvas.transferToImageBitmap();
+          bitmap.close();
+          bitmap = resized;
+        }
+      }
+    }
+  }
+
+  return { bitmap, width: bitmap.width, height: bitmap.height };
+}
+
+function renderAmbientOffscreen(params: {
+  cols: number;
+  rows: number;
+  colors: string[];
+  fallbackHex: string;
+  blurAmount: number;
+  saturationPct: number;
+  brightnessPct: number;
+  aspectRatio: number;
+}): OffscreenCanvas {
   if (typeof OffscreenCanvas === 'undefined') {
     throw new Error('OffscreenCanvas non supportato nel worker.');
   }
 
-  const cols = Math.max(1, Math.floor(req.cols));
-  const rows = Math.max(1, Math.floor(req.rows));
+  const cols = Math.max(1, Math.floor(params.cols));
+  const rows = Math.max(1, Math.floor(params.rows));
   const safeAspect =
-    Number.isFinite(req.aspectRatio) && req.aspectRatio > 0 ? req.aspectRatio : 16 / 9;
+    Number.isFinite(params.aspectRatio) && params.aspectRatio > 0 ? params.aspectRatio : 16 / 9;
 
-  // Piccolo canvas intermedio cols x rows per un upscaling bilineare ultra-rapido
   const srcCanvas = new OffscreenCanvas(cols, rows);
   const srcCtx = srcCanvas.getContext('2d');
   if (!srcCtx) {
@@ -141,29 +225,28 @@ async function handleRenderAmbientBg(
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const idx = r * cols + c;
-      const raw = req.colors[idx] || req.fallbackHex;
-      srcCtx.fillStyle = tuneAmbientHex(raw, req.saturationPct, req.brightnessPct);
+      const raw = params.colors[idx] || params.fallbackHex;
+      srcCtx.fillStyle = tuneAmbientHex(raw, params.saturationPct, params.brightnessPct);
       srcCtx.fillRect(c, r, 1, 1);
     }
   }
 
-  const outW = safeAspect >= 1 ? 160 : Math.max(48, Math.round(160 * safeAspect));
-  const outH = safeAspect >= 1 ? Math.max(48, Math.round(160 / safeAspect)) : 160;
+  const outW = safeAspect >= 1 ? 180 : Math.max(48, Math.round(180 * safeAspect));
+  const outH = safeAspect >= 1 ? Math.max(48, Math.round(180 / safeAspect)) : 180;
   const outCanvas = new OffscreenCanvas(outW, outH);
   const outCtx = outCanvas.getContext('2d');
   if (!outCtx) {
     throw new Error('Contesto OffscreenCanvas output non disponibile.');
   }
 
-  outCtx.fillStyle = req.fallbackHex;
+  outCtx.fillStyle = params.fallbackHex;
   outCtx.fillRect(0, 0, outW, outH);
   outCtx.imageSmoothingEnabled = true;
   outCtx.imageSmoothingQuality = 'high';
 
-  const blurPx = Math.max(0, Math.min(36, Math.round((req.blurAmount / 100) * 28)));
+  const blurPx = Math.max(0, Math.min(36, Math.round((params.blurAmount / 100) * 28)));
   if (blurPx > 0 && 'filter' in outCtx) {
     outCtx.filter = `blur(${blurPx}px)`;
-    // Overscan interno per evitare bordi scuri dovuti al kernel di blur
     const pad = blurPx * 1.4;
     outCtx.drawImage(srcCanvas, -pad, -pad, outW + pad * 2, outH + pad * 2);
     outCtx.filter = 'none';
@@ -171,8 +254,7 @@ async function handleRenderAmbientBg(
     outCtx.drawImage(srcCanvas, 0, 0, outW, outH);
   }
 
-  const blob = await outCanvas.convertToBlob({ type: 'image/png' });
-  return { blob };
+  return outCanvas;
 }
 
 workerScope.onmessage = async (event: MessageEvent<ImageWorkerRequest>) => {
@@ -188,12 +270,32 @@ workerScope.onmessage = async (event: MessageEvent<ImageWorkerRequest>) => {
       workerScope.postMessage({ id: req.id, ok: true, result });
       return;
     }
-    if (req.type === 'render-ambient-bg') {
-      const result = await handleRenderAmbientBg(req);
-      workerScope.postMessage({ id: req.id, ok: true, result });
+    if (req.type === 'decode-image') {
+      const result = await handleDecodeImage(req);
+      if (result) {
+        workerScope.postMessage({ id: req.id, ok: true, result }, [result.bitmap]);
+      } else {
+        workerScope.postMessage({ id: req.id, ok: true, result: null });
+      }
       return;
     }
-    workerScope.postMessage({ id: (req as { id: number }).id, ok: false, error: 'Tipo richiesta sconosciuto.' });
+    if (req.type === 'render-ambient-bg') {
+      const outCanvas = renderAmbientOffscreen(req);
+      const blob = await outCanvas.convertToBlob({ type: 'image/png' });
+      workerScope.postMessage({ id: req.id, ok: true, result: { blob } });
+      return;
+    }
+    if (req.type === 'render-ambient-bitmap') {
+      const outCanvas = renderAmbientOffscreen(req);
+      const bitmap = outCanvas.transferToImageBitmap();
+      workerScope.postMessage({ id: req.id, ok: true, result: { bitmap } }, [bitmap]);
+      return;
+    }
+    workerScope.postMessage({
+      id: (req as { id: number }).id,
+      ok: false,
+      error: 'Tipo richiesta sconosciuto.',
+    });
   } catch (err) {
     workerScope.postMessage({
       id: req.id,

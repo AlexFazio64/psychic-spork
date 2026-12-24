@@ -76,9 +76,10 @@ describe('perfZoom (Phase A & B)', () => {
 
     const img = container.querySelector('img.collage-img') as HTMLImageElement | null;
     expect(img).not.toBeNull();
-    expect(img?.getAttribute('decoding')).toBe('async');
+    expect(img?.getAttribute('decoding')).toBe('sync');
     expect(img?.getAttribute('src')).toMatch(/\/t\/p\/(w185|w342)\/abc\.jpg$/);
 
+    // Progressive LOD: on a 99-slot grid at low zoom, "original" uses safe w342 overview
     const originalSettings = { ...settings, previewQuality: 'original' as const };
     rerender(
       <CollageRenderer
@@ -89,6 +90,22 @@ describe('perfZoom (Phase A & B)', () => {
         scopeId="perf-preview"
         interactive
         selectionScale={0.5}
+      />,
+    );
+    expect(container.querySelector('img.collage-img')?.getAttribute('src')).toBe(
+      'https://image.tmdb.org/t/p/w342/abc.jpg',
+    );
+
+    // When zoomed in close enough, "original" upgrades to the full original asset
+    rerender(
+      <CollageRenderer
+        project={project}
+        metrics={metrics}
+        settings={originalSettings}
+        localAssetUrls={{}}
+        scopeId="perf-preview"
+        interactive
+        selectionScale={8}
       />,
     );
     expect(container.querySelector('img.collage-img')?.getAttribute('src')).toBe(

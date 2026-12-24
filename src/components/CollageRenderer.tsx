@@ -64,6 +64,7 @@ function getPreviewImageSrc(
   slotWidthPx: number,
   devicePixelRatio: number,
   overrideUrls?: Record<string, string>,
+  lodOptions?: { effectiveScale?: number; totalSlots?: number },
 ): string | null {
   if (overrideUrls && overrideUrls[item.slotId]) {
     return overrideUrls[item.slotId] ?? null;
@@ -77,7 +78,12 @@ function getPreviewImageSrc(
     return img.embeddedDataUrl ?? null;
   }
   if (img.kind === 'tmdb' && img.filePath) {
-    const size = selectPreviewTmdbSize(slotWidthPx, settings.previewQuality, devicePixelRatio);
+    const size = selectPreviewTmdbSize(
+      slotWidthPx,
+      settings.previewQuality,
+      devicePixelRatio,
+      lodOptions,
+    );
     if (size === 'original') {
       return buildTmdbImageUrl(img.filePath, 'original');
     }
@@ -119,7 +125,7 @@ function PosterImage({
       className="collage-img"
       src={effectiveSrc}
       alt={alt}
-      decoding="async"
+      decoding={interactive ? 'sync' : 'async'}
       crossOrigin={useCrossOrigin ? 'anonymous' : undefined}
       style={style}
       onError={() => {
@@ -326,8 +332,12 @@ const CollageRendererInner = React.forwardRef<HTMLDivElement, CollageRendererPro
       interactive && Number.isFinite(selectionScale) && selectionScale > 0
         ? Math.min(20, Math.max(0.35, Number((1 / selectionScale).toFixed(3))))
         : 1;
+    const isDenseDom =
+      interactive &&
+      (metrics.totalSlots >= 48 || Math.max(metrics.canvasWidth, metrics.canvasHeight) > 4096);
     const rootClassName = [
       'collage-root',
+      isDenseDom ? 'is-dense-dom' : '',
       interactive && selectedSlotId ? 'has-selection' : '',
       interactive && focusMode === 'dim' ? 'focus-dim' : '',
       interactive && focusMode === 'blur' ? 'focus-blur' : '',
@@ -359,6 +369,9 @@ const CollageRendererInner = React.forwardRef<HTMLDivElement, CollageRendererPro
 
     const previewDpr =
       interactive && typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    const lodOptions = interactive
+      ? { effectiveScale: selectionScale, totalSlots: metrics.totalSlots }
+      : undefined;
 
     return (
       <>
@@ -367,6 +380,7 @@ const CollageRendererInner = React.forwardRef<HTMLDivElement, CollageRendererPro
           ref={ref}
           className={rootClassName}
           data-collage-id={scopeId}
+          data-render-engine="dom"
           style={rootStyle}
         >
           <div
@@ -408,6 +422,7 @@ const CollageRendererInner = React.forwardRef<HTMLDivElement, CollageRendererPro
                 metrics.slotWidth,
                 previewDpr,
                 overrideUrls,
+                lodOptions,
               );
               const borderWidth = resolved.border.style === 'none' ? 0 : resolved.border.width;
               const rawCaptionBase =
@@ -508,6 +523,9 @@ const CollageRendererInner = React.forwardRef<HTMLDivElement, CollageRendererPro
 
                   <div
                     data-slot-id={item.slotId}
+                    data-has-shadow={
+                      resolved.shadow !== 'none' && resolved.shadow !== 'inset' ? 'true' : undefined
+                    }
                     className={[
                       'collage-slot',
                       interactive ? 'interactive' : '',
