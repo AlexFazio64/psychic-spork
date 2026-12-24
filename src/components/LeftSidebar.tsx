@@ -22,7 +22,8 @@ import {
 } from 'lucide-react';
 import { TMDB_API_SETTINGS_URL, buildTmdbImageUrl, getMovieRuntime, searchMovies } from '../api/tmdb.ts';
 import { getBatchCounts } from '../domain/batch.ts';
-import { extractDominantColor, hslToSortScore } from '../domain/colorSort.ts';
+import { hslToSortScore } from '../domain/colorSort.ts';
+import { extractDominantColorsBatch } from '../workers/imageWorkerClient.ts';
 import {
   createDefaultSlotFilter,
   filterSlots,
@@ -463,6 +464,7 @@ export function LeftSidebar({
         notify('Analisi colore dominante delle locandine…', 'info');
         colorScores = {};
         let skipped = 0;
+        const entries: Array<{ slotId: string; src: string; isLocal?: boolean }> = [];
         for (const item of items) {
           let src: string | null = null;
           if (item.image?.kind === 'local') {
@@ -480,12 +482,17 @@ export function LeftSidebar({
             skipped++;
             continue;
           }
-          const hsl = await extractDominantColor(src, item.image?.kind !== 'local');
-          if (!hsl) {
-            colorScores[item.slotId] = null;
+          entries.push({ slotId: item.slotId, src, isLocal: item.image?.kind === 'local' });
+        }
+
+        const results = await extractDominantColorsBatch(entries, 4);
+        for (const entry of entries) {
+          const info = results[entry.slotId];
+          if (!info) {
+            colorScores[entry.slotId] = null;
             skipped++;
           } else {
-            colorScores[item.slotId] = hslToSortScore(hsl);
+            colorScores[entry.slotId] = hslToSortScore(info);
           }
         }
         if (skipped > 0) {

@@ -636,32 +636,111 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
                 <select
                   className="select"
                   value={globalStyle.background.type}
-                  onChange={(e) =>
-                    updateBackground('canvas', {
-                      type: e.target.value as BackgroundStyle['type'],
-                    })
-                  }
+                  onChange={(e) => {
+                    const nextType = e.target.value as BackgroundStyle['type'];
+                    if (nextType === 'ambient-blur') {
+                      updateBackground('canvas', {
+                        type: nextType,
+                        ambientBlur: globalStyle.background.ambientBlur ?? 65,
+                        ambientSaturation: globalStyle.background.ambientSaturation ?? 120,
+                        ambientBrightness: globalStyle.background.ambientBrightness ?? 55,
+                      });
+                    } else {
+                      updateBackground('canvas', { type: nextType });
+                    }
+                  }}
                 >
                   <option value="solid">Tinta unita</option>
+                  <option value="ambient-blur">Colori dominanti blur (Ambient)</option>
                   <option value="transparent">Trasparente (PNG alfa)</option>
                   <option value="linear-gradient">Gradiente lineare</option>
                   <option value="radial-gradient">Gradiente radiale</option>
                 </select>
               </div>
 
-              {globalStyle.background.type === 'solid' && (
-                <div className="color-input-wrap">
-                  <input
-                    className="color-swatch"
-                    type="color"
-                    value={globalStyle.background.color}
-                    onChange={(e) => updateBackground('canvas', { color: e.target.value })}
-                  />
-                  <input
-                    className="input"
-                    value={globalStyle.background.color}
-                    onChange={(e) => updateBackground('canvas', { color: e.target.value })}
-                  />
+              {(globalStyle.background.type === 'solid' ||
+                globalStyle.background.type === 'ambient-blur') && (
+                <div className="field">
+                  {globalStyle.background.type === 'ambient-blur' && (
+                    <span className="field-label">Colore base / fallback</span>
+                  )}
+                  <div className="color-input-wrap">
+                    <input
+                      className="color-swatch"
+                      type="color"
+                      value={globalStyle.background.color}
+                      onChange={(e) => updateBackground('canvas', { color: e.target.value })}
+                    />
+                    <input
+                      className="input"
+                      value={globalStyle.background.color}
+                      onChange={(e) => updateBackground('canvas', { color: e.target.value })}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {globalStyle.background.type === 'ambient-blur' && (
+                <div className="field" style={{ gap: 8 }}>
+                  <label className="field">
+                    <span className="field-label">
+                      <span>Sfocatura ambient</span>
+                      <span>{globalStyle.background.ambientBlur ?? 65}%</span>
+                    </span>
+                    <input
+                      type="range"
+                      aria-label="Sfocatura sfondo ambient"
+                      min={0}
+                      max={100}
+                      value={globalStyle.background.ambientBlur ?? 65}
+                      onChange={(e) =>
+                        updateBackground('canvas', { ambientBlur: Number(e.target.value) })
+                      }
+                    />
+                  </label>
+                  <div className="row-2">
+                    <label className="field">
+                      <span className="field-label">
+                        <span>Saturazione</span>
+                        <span>{globalStyle.background.ambientSaturation ?? 120}%</span>
+                      </span>
+                      <input
+                        type="range"
+                        aria-label="Saturazione sfondo ambient"
+                        min={0}
+                        max={200}
+                        step={5}
+                        value={globalStyle.background.ambientSaturation ?? 120}
+                        onChange={(e) =>
+                          updateBackground('canvas', {
+                            ambientSaturation: Number(e.target.value),
+                          })
+                        }
+                      />
+                    </label>
+                    <label className="field">
+                      <span className="field-label">
+                        <span>Luminosità</span>
+                        <span>{globalStyle.background.ambientBrightness ?? 55}%</span>
+                      </span>
+                      <input
+                        type="range"
+                        aria-label="Luminosità sfondo ambient"
+                        min={20}
+                        max={130}
+                        step={5}
+                        value={globalStyle.background.ambientBrightness ?? 55}
+                        onChange={(e) =>
+                          updateBackground('canvas', {
+                            ambientBrightness: Number(e.target.value),
+                          })
+                        }
+                      />
+                    </label>
+                  </div>
+                  <p className="field-hint" style={{ margin: 0 }}>
+                    Calcolato dai colori dominanti di ogni locandina su Web Worker / OffscreenCanvas.
+                  </p>
                 </div>
               )}
 
@@ -772,7 +851,7 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
               <h3 className="section-title">Sfondo e padding slot</h3>
               <select
                 className="select"
-                value={activeSlotBg.type}
+                value={activeSlotBg.type === 'ambient-blur' ? 'solid' : activeSlotBg.type}
                 onChange={(e) =>
                   updateBackground('slot', { type: e.target.value as BackgroundStyle['type'] })
                 }
@@ -783,7 +862,7 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
                 <option value="radial-gradient">Gradiente radiale</option>
               </select>
 
-              {activeSlotBg.type === 'solid' && (
+              {(activeSlotBg.type === 'solid' || activeSlotBg.type === 'ambient-blur') && (
                 <div className="color-input-wrap">
                   <input
                     className="color-swatch"
@@ -797,6 +876,64 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
                     onChange={(e) => updateBackground('slot', { color: e.target.value })}
                   />
                 </div>
+              )}
+
+              {(activeSlotBg.type === 'linear-gradient' ||
+                activeSlotBg.type === 'radial-gradient') && (
+                <div className="row-2">
+                  <div className="color-input-wrap">
+                    <input
+                      className="color-swatch"
+                      type="color"
+                      value={activeSlotBg.gradientFrom}
+                      onChange={(e) =>
+                        updateBackground('slot', { gradientFrom: e.target.value })
+                      }
+                    />
+                    <input
+                      className="input"
+                      value={activeSlotBg.gradientFrom}
+                      onChange={(e) =>
+                        updateBackground('slot', { gradientFrom: e.target.value })
+                      }
+                    />
+                  </div>
+                  <div className="color-input-wrap">
+                    <input
+                      className="color-swatch"
+                      type="color"
+                      value={activeSlotBg.gradientTo}
+                      onChange={(e) =>
+                        updateBackground('slot', { gradientTo: e.target.value })
+                      }
+                    />
+                    <input
+                      className="input"
+                      value={activeSlotBg.gradientTo}
+                      onChange={(e) =>
+                        updateBackground('slot', { gradientTo: e.target.value })
+                      }
+                    />
+                  </div>
+                </div>
+              )}
+
+              {activeSlotBg.type === 'linear-gradient' && (
+                <label className="field">
+                  <span className="field-label">
+                    <span>Angolo gradiente</span>
+                    <span>{activeSlotBg.gradientAngle}°</span>
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={360}
+                    value={activeSlotBg.gradientAngle}
+                    onChange={(e) =>
+                      updateBackground('slot', { gradientAngle: Number(e.target.value) })
+                    }
+                  />
+                </label>
               )}
 
               <div className="field">
@@ -874,6 +1011,81 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
 
             <section className="section">
               <h3 className="section-title">Bordi, angoli e ombra</h3>
+              <div className="field">
+                <span className="field-label">Preset rapidi</span>
+                <div className="inline-row" style={{ flexWrap: 'wrap', gap: 6 }}>
+                  {(
+                    [
+                      {
+                        label: 'Pulito',
+                        border: { width: 0, style: 'solid' as BorderLineStyle, opacity: 1 },
+                        shadow: 'none' as ShadowPreset,
+                      },
+                      {
+                        label: 'Hairline',
+                        border: {
+                          width: 1,
+                          style: 'solid' as BorderLineStyle,
+                          color: '#ffffff',
+                          opacity: 0.22,
+                        },
+                        shadow: 'soft' as ShadowPreset,
+                      },
+                      {
+                        label: 'Cornice',
+                        border: {
+                          width: 3,
+                          style: 'solid' as BorderLineStyle,
+                          color: '#f5f2eb',
+                          opacity: 0.9,
+                        },
+                        shadow: 'medium' as ShadowPreset,
+                      },
+                      {
+                        label: 'Elevato',
+                        border: {
+                          width: 1,
+                          style: 'solid' as BorderLineStyle,
+                          color: '#ffffff',
+                          opacity: 0.14,
+                        },
+                        shadow: 'float' as ShadowPreset,
+                      },
+                    ] as const
+                  ).map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => {
+                        if (effectiveScope === 'slot' && selectedSlot) {
+                          dispatch({
+                            type: 'UPDATE_SLOT_OVERRIDE',
+                            slotId: selectedSlot.slotId,
+                            patch: {
+                              border: preset.border,
+                              shadow: preset.shadow,
+                            },
+                          });
+                        } else {
+                          dispatch({
+                            type: 'UPDATE_GLOBAL_STYLE',
+                            patch: {
+                              border: {
+                                ...globalStyle.border,
+                                ...preset.border,
+                              },
+                              shadow: preset.shadow,
+                            },
+                          });
+                        }
+                      }}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div className="row-2">
                 <NumericField
                   label="Spessore"
@@ -968,6 +1180,36 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
                   }}
                 />
               </div>
+
+              <label className="field">
+                <span className="field-label">
+                  <span>Opacità bordo</span>
+                  <span>{Math.round((activeBorder.opacity ?? 1) * 100)}%</span>
+                </span>
+                <input
+                  type="range"
+                  aria-label="Opacità bordo"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={activeBorder.opacity ?? 1}
+                  onChange={(e) => {
+                    const opacity = Number(e.target.value);
+                    if (effectiveScope === 'slot' && selectedSlot) {
+                      dispatch({
+                        type: 'UPDATE_SLOT_OVERRIDE',
+                        slotId: selectedSlot.slotId,
+                        patch: { border: { opacity } },
+                      });
+                    } else {
+                      dispatch({
+                        type: 'UPDATE_GLOBAL_STYLE',
+                        patch: { border: { ...globalStyle.border, opacity } },
+                      });
+                    }
+                  }}
+                />
+              </label>
 
               <div className="field">
                 <div className="field-label">
@@ -1088,6 +1330,9 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
                     <option value="soft">Morbida</option>
                     <option value="medium">Media</option>
                     <option value="dramatic">Marcata</option>
+                    <option value="float">Fluttuante</option>
+                    <option value="sharp">Netta (offset)</option>
+                    <option value="glow">Alone diffuso</option>
                     <option value="inset">Interna</option>
                   </select>
                 </label>

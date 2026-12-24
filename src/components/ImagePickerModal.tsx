@@ -15,9 +15,10 @@ import {
   type ImageCategory,
   type TmdbImageCandidate,
 } from '../domain/types.ts';
-import { measureImageBlob, probeRemoteImageCors } from '../export/preflight.ts';
+import { probeRemoteImageCors } from '../export/preflight.ts';
 import { useStudio } from '../state/studioContext.tsx';
 import { putLocalAsset } from '../storage/indexedDb.ts';
+import { inspectAndThumbnailLocalBlob } from '../workers/imageWorkerClient.ts';
 
 type PickerTab = 'tmdb' | 'local' | 'remote' | 'placeholder';
 
@@ -202,7 +203,7 @@ export function ImagePickerModal() {
     }
 
     try {
-      const dims = await measureImageBlob(file);
+      const dims = await inspectAndThumbnailLocalBlob(file, 320);
       const assetId = createId('asset');
       await putLocalAsset({
         id: assetId,

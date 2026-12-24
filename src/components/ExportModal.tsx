@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Download, EyeOff, Upload } from 'lucide-react';
+import { buildAmbientColorGrid } from '../domain/colorSort.ts';
 import {
   downloadPngBlob,
   exportCollageAsPng,
@@ -17,6 +18,10 @@ import {
   type PreflightResult,
 } from '../export/preflight.ts';
 import { useStudio } from '../state/studioContext.tsx';
+import {
+  extractDominantColorsBatch,
+  renderAmbientBgDataUrl,
+} from '../workers/imageWorkerClient.ts';
 import { CollageRenderer } from './CollageRenderer.tsx';
 import { NumericField } from './NumericField.tsx';
 
@@ -39,6 +44,7 @@ export function ExportModal({ open, onClose }: ExportModalProps) {
   const [measuredGeom, setMeasuredGeom] = useState<ExportStageGeometry | null>(null);
   const [excludedIds, setExcludedIds] = useState<Set<string>>(new Set());
   const [preflight, setPreflight] = useState<PreflightResult | null>(null);
+  const [ambientBgDataUrl, setAmbientBgDataUrl] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +76,7 @@ export function ExportModal({ open, onClose }: ExportModalProps) {
     if (!dialog) return;
     if (open) {
       setPreflight(null);
+      setAmbientBgDataUrl(null);
       setMeasuredGeom(null);
       setError(null);
       if (!dialog.open) dialog.showModal();
@@ -95,6 +102,43 @@ export function ExportModal({ open, onClose }: ExportModalProps) {
         nextExcluded,
       );
       setPreflight(result);
+
+      const bg = state.project.globalStyle.background;
+      if (bg.type === 'ambient-blur') {
+        const visibleItems = state.project.items.slice(0, metrics.totalSlots);
+        const entries = visibleItems
+          .map((item) => {
+            const src = result.hydratedUrls[item.slotId];
+            return src ? { slotId: item.slotId, src, isLocal: true } : null;
+          })
+          .filter((e): e is { slotId: string; src: string; isLocal: boolean } => e !== null);
+        const colorResults = await extractDominantColorsBatch(entries, 4);
+        const hexMap: Record<string, string | null> = {};
+        for (const [slotId, info] of Object.entries(colorResults)) {
+          hexMap[slotId] = info ? info.hex : null;
+        }
+        const rawGrid = buildAmbientColorGrid(
+          visibleItems.map((i) => i.slotId),
+          metrics.cols,
+          metrics.rows,
+          hexMap,
+          bg.color || '#101012',
+        );
+        const dataUrl = await renderAmbientBgDataUrl({
+          cols: metrics.cols,
+          rows: metrics.rows,
+          colors: rawGrid,
+          fallbackHex: bg.color || '#101012',
+          blurAmount: bg.ambientBlur ?? 65,
+          saturationPct: bg.ambientSaturation ?? 120,
+          brightnessPct: bg.ambientBrightness ?? 55,
+          aspectRatio: metrics.canvasWidth / Math.max(1, metrics.canvasHeight),
+        });
+        setAmbientBgDataUrl(dataUrl);
+      } else {
+        setAmbientBgDataUrl(null);
+      }
+
       return result;
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Errore verifica immagini.';
@@ -433,6 +477,7 @@ export function ExportModal({ open, onClose }: ExportModalProps) {
                 settings={state.settings}
                 localAssetUrls={localAssetUrls}
                 overrideUrls={preflight.hydratedUrls}
+                ambientBgDataUrlOverride={ambientBgDataUrl}
                 excludedSlotIds={excludedIds}
                 allowOverflow={bleedEnabled && engine === 'dom'}
                 scopeId={`export-${state.project.id}`}
