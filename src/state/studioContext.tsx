@@ -440,7 +440,7 @@ const StudioContext = createContext<StudioContextValue | null>(null);
 function initState(): StudioState {
   const settings = loadSettings();
   const { index, activeProject } = bootstrapActiveProject();
-  const isMobile = typeof window !== 'undefined' && window.innerWidth <= 920;
+  const isMobile = typeof window !== 'undefined' && window.innerWidth <= 1024;
   return {
     settings,
     projectsIndex: index,

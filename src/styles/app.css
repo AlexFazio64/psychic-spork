@@ -3,6 +3,8 @@
   display: grid;
   grid-template-rows: 52px minmax(0, 1fr);
   height: 100vh;
+  height: 100dvh;
+  max-width: 100%;
   overflow: hidden;
   background: var(--bg-canvas);
 }
@@ -13,9 +15,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  min-width: 0;
   padding: 0 14px;
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border-subtle);
+  overflow: hidden;
   z-index: 20;
 }
 
@@ -115,7 +119,8 @@
 /* Main 3-Column Workspace */
 .workspace {
   display: grid;
-  grid-template-columns: 332px minmax(0, 1fr) 336px;
+  grid-template-columns: clamp(260px, 24vw, 332px) minmax(0, 1fr) clamp(264px, 25vw, 336px);
+  min-width: 0;
   min-height: 0;
   overflow: hidden;
 }
@@ -123,7 +128,9 @@
 .sidebar {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
+  overflow: hidden;
   background: var(--bg-panel);
   border-right: 1px solid var(--border-subtle);
 }
@@ -131,7 +138,9 @@
 .inspector {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
+  overflow: hidden;
   background: var(--bg-panel);
   border-left: 1px solid var(--border-subtle);
 }
@@ -1478,6 +1487,7 @@ html.is-reordering-slots * {
 .modal-dialog {
   width: min(860px, calc(100vw - 32px));
   max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px);
   padding: 0;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
@@ -1494,6 +1504,7 @@ html.is-reordering-slots * {
   display: flex;
   flex-direction: column;
   max-height: calc(100vh - 50px);
+  max-height: calc(100dvh - 50px);
 }
 
 .modal-header {
@@ -1857,19 +1868,28 @@ html.is-reordering-slots * {
 }
 
 /* Responsive adjustments */
-@media (min-width: 921px) {
+@media (min-width: 1025px) {
   .viewport-column:not(.is-fullscreen) .stage-hud {
     display: none;
   }
 }
 
-@media (max-width: 1180px) {
-  .workspace {
-    grid-template-columns: 280px minmax(0, 1fr) 290px;
+@media (max-width: 1240px) {
+  .topbar {
+    gap: 8px;
+    padding: 0 10px;
+  }
+
+  .topbar-center .resolution-chip {
+    display: none;
+  }
+
+  .project-select {
+    max-width: 150px;
   }
 }
 
-@media (max-width: 920px) {
+@media (max-width: 1024px) {
   .studio-shell {
     height: 100vh;
     height: 100dvh;
@@ -2180,7 +2200,7 @@ html.is-reordering-slots * {
   }
 }
 
-@media (pointer: coarse) and (max-width: 920px) {
+@media (pointer: coarse) and (max-width: 1024px) {
   .btn,
   .icon-btn,
   .panel-tab,
