@@ -2,6 +2,7 @@ import React, { useEffect, useMemo } from 'react';
 import { Film, SkipForward } from 'lucide-react';
 import { buildTmdbImageUrl } from '../api/tmdb.ts';
 import { ensureGoogleFontsLoaded } from '../domain/fonts.ts';
+import { selectPreviewTmdbSize } from '../domain/images.ts';
 import { computeLastRowOffsetPx, type GridMetrics } from '../domain/layout.ts';
 import {
   backgroundToCss,
@@ -49,6 +50,8 @@ function getPreviewImageSrc(
   item: SlotItem,
   settings: AppSettings,
   localAssetUrls: Record<string, string>,
+  slotWidthPx: number,
+  devicePixelRatio: number,
   overrideUrls?: Record<string, string>,
 ): string | null {
   if (overrideUrls && overrideUrls[item.slotId]) {
@@ -63,15 +66,19 @@ function getPreviewImageSrc(
     return img.embeddedDataUrl ?? null;
   }
   if (img.kind === 'tmdb' && img.filePath) {
-    if (settings.previewQuality === 'original') {
+    const size = selectPreviewTmdbSize(slotWidthPx, settings.previewQuality, devicePixelRatio);
+    if (size === 'original') {
       return buildTmdbImageUrl(img.filePath, 'original');
     }
-    return img.previewUrl || buildTmdbImageUrl(img.filePath, 'w780');
+    if (size === 'w780' && img.previewUrl) {
+      return img.previewUrl;
+    }
+    return buildTmdbImageUrl(img.filePath, size);
   }
   return img.url || null;
 }
 
-export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererProps>(
+const CollageRendererInner = React.forwardRef<HTMLDivElement, CollageRendererProps>(
   function CollageRenderer(
     {
       project,
@@ -168,6 +175,9 @@ export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererP
       ...(interactive ? ({ '--inv-scale': String(invScale) } as React.CSSProperties) : {}),
     };
 
+    const previewDpr =
+      interactive && typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+
     return (
       <>
         {scopedCss && <style>{scopedCss}</style>}
@@ -209,7 +219,14 @@ export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererP
                 item.styleOverride,
                 metrics.slotHeight,
               );
-              const imgSrc = getPreviewImageSrc(item, settings, localAssetUrls, overrideUrls);
+              const imgSrc = getPreviewImageSrc(
+                item,
+                settings,
+                localAssetUrls,
+                metrics.slotWidth,
+                previewDpr,
+                overrideUrls,
+              );
               const borderWidth = resolved.border.style === 'none' ? 0 : resolved.border.width;
               const rawCaptionBase =
                 resolved.captionText?.trim() ||
@@ -356,6 +373,7 @@ export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererP
                           className="collage-img"
                           src={imgSrc}
                           alt={captionTitle || 'Locandina film'}
+                          decoding="async"
                           crossOrigin={item.image?.kind === 'local' ? undefined : 'anonymous'}
                           style={{
                             objectFit: resolved.objectFit,
@@ -531,3 +549,6 @@ export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererP
     );
   },
 );
+
+export const CollageRenderer = React.memo(CollageRendererInner);
+

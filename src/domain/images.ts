@@ -159,3 +159,26 @@ export function getReusableSlotImages(
 
   return out;
 }
+
+export type TmdbPreviewSize = 'w185' | 'w342' | 'w500' | 'w780' | 'original';
+
+/**
+ * Seleziona la taglia TMDB ottimale per la preview in base alla larghezza reale dello slot
+ * e al devicePixelRatio (limitato a 2), evitando di scaricare e decodificare w780 su griglie
+ * molto dense (es. 99 slot). L'export PNG continua a usare sempre 'original' separatamente.
+ */
+export function selectPreviewTmdbSize(
+  slotWidthPx: number,
+  previewQuality: 'balanced' | 'original',
+  devicePixelRatio = 1,
+): TmdbPreviewSize {
+  if (previewQuality === 'original') return 'original';
+  const dpr =
+    Number.isFinite(devicePixelRatio) && devicePixelRatio > 0 ? Math.min(2, devicePixelRatio) : 1;
+  const targetPx = Math.max(0, slotWidthPx) * dpr;
+  if (targetPx <= 185) return 'w185';
+  if (targetPx <= 342) return 'w342';
+  if (targetPx <= 500) return 'w500';
+  return 'w780';
+}
+

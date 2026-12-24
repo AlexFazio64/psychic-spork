@@ -59,6 +59,12 @@ export function CollageViewport({
 
   const containerRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const panLayerRef = useRef<HTMLDivElement>(null);
+  const collageRootRef = useRef<HTMLDivElement>(null);
+  const hudZoomLabelRef = useRef<HTMLSpanElement>(null);
+  const stageRectRef = useRef<{ left: number; top: number; width: number; height: number } | null>(
+    null,
+  );
 
   const [fitScale, setFitScale] = useState(0.35);
   const [pan, setPan] = useState<Point>({ x: 0, y: 0 });
@@ -84,18 +90,105 @@ export function CollageViewport({
   const effectiveScale = state.zoom === 0 ? fitScale : state.zoom;
   const effectiveScaleRef = useRef(effectiveScale);
   const panRef = useRef(pan);
+  const liveScaleRef = useRef(effectiveScale);
+  const livePanRef = useRef<Point>(pan);
+  const rafIdRef = useRef<number | null>(null);
+  const wheelCommitTimerRef = useRef<number | null>(null);
+  const isInteractingRef = useRef(false);
+  const dirtyCommitRef = useRef(false);
   effectiveScaleRef.current = effectiveScale;
   panRef.current = pan;
 
   const hasItems = state.project.items.length > 0;
 
-  // Compute fit-to-stage scale whenever canvas or stage size changes
+  const setInteracting = useCallback((active: boolean) => {
+    if (isInteractingRef.current === active) return;
+    isInteractingRef.current = active;
+    stageRef.current?.classList.toggle('is-interacting', active);
+  }, []);
+
+  const applyVisualTransform = useCallback(() => {
+    rafIdRef.current = null;
+    const p = livePanRef.current;
+    const s = liveScaleRef.current;
+    if (panLayerRef.current) {
+      panLayerRef.current.style.transform = `translate3d(${p.x}px, ${p.y}px, 0) scale(${s})`;
+    }
+    if (hudZoomLabelRef.current) {
+      hudZoomLabelRef.current.textContent = `${Math.round(s * 100)}%`;
+    }
+  }, []);
+
+  const scheduleVisualTransform = useCallback(() => {
+    if (rafIdRef.current !== null) return;
+    rafIdRef.current = window.requestAnimationFrame(applyVisualTransform);
+  }, [applyVisualTransform]);
+
+  const refreshStageRect = useCallback(() => {
+    const el = stageRef.current;
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    const cached = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+    stageRectRef.current = cached;
+    return cached;
+  }, []);
+
+  const commitGesture = useCallback(() => {
+    if (wheelCommitTimerRef.current !== null) {
+      window.clearTimeout(wheelCommitTimerRef.current);
+      wheelCommitTimerRef.current = null;
+    }
+    setInteracting(false);
+    if (rafIdRef.current !== null) {
+      window.cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+      applyVisualTransform();
+    }
+    const nextPan = livePanRef.current;
+    const nextScale = liveScaleRef.current;
+    if (collageRootRef.current) {
+      const invScale =
+        Number.isFinite(nextScale) && nextScale > 0
+          ? Math.min(20, Math.max(0.35, Number((1 / nextScale).toFixed(3))))
+          : 1;
+      collageRootRef.current.style.setProperty('--inv-scale', String(invScale));
+    }
+    if (!dirtyCommitRef.current) return;
+    dirtyCommitRef.current = false;
+    setPan(nextPan);
+    if (nextScale !== effectiveScaleRef.current) {
+      dispatch({ type: 'SET_ZOOM', zoom: nextScale });
+    }
+  }, [applyVisualTransform, dispatch, setInteracting]);
+
+  useEffect(() => {
+    return () => {
+      if (rafIdRef.current !== null) window.cancelAnimationFrame(rafIdRef.current);
+      if (wheelCommitTimerRef.current !== null) window.clearTimeout(wheelCommitTimerRef.current);
+    };
+  }, []);
+
+  // Sync refs to committed React state when not actively interacting
+  useEffect(() => {
+    if (isInteractingRef.current) return;
+    liveScaleRef.current = effectiveScale;
+    livePanRef.current = pan;
+    applyVisualTransform();
+  }, [effectiveScale, pan, applyVisualTransform]);
+
+  // Compute fit-to-stage scale and cache stage rect whenever canvas or stage size changes
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
 
     const computeFit = () => {
       const rect = el.getBoundingClientRect();
+      stageRectRef.current = {
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height,
+      };
       const pad = isFullscreen ? 24 : rect.width < 520 ? 20 : 48;
       const availW = Math.max(100, rect.width - pad);
       const availH = Math.max(100, rect.height - pad);
@@ -106,8 +199,12 @@ export function CollageViewport({
     computeFit();
     const observer = new ResizeObserver(computeFit);
     observer.observe(el);
-    return () => observer.disconnect();
-  }, [metrics.canvasWidth, metrics.canvasHeight, isFullscreen]);
+    window.addEventListener('resize', refreshStageRect, { passive: true });
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', refreshStageRect);
+    };
+  }, [metrics.canvasWidth, metrics.canvasHeight, isFullscreen, refreshStageRect]);
 
   useEffect(() => {
     onEffectiveScaleChange(effectiveScale);
@@ -116,6 +213,7 @@ export function CollageViewport({
   // Reset pan when returning to auto-fit mode
   useEffect(() => {
     if (state.zoom === 0) {
+      livePanRef.current = { x: 0, y: 0 };
       setPan({ x: 0, y: 0 });
     }
   }, [state.zoom]);
@@ -219,12 +317,13 @@ export function CollageViewport({
       e.preventDefault();
       e.stopPropagation();
 
-      const rect = stage.getBoundingClientRect();
+      const rect = stageRectRef.current ?? refreshStageRect();
+      if (!rect) return;
       const pointerX = e.clientX - (rect.left + rect.width / 2);
       const pointerY = e.clientY - (rect.top + rect.height / 2);
 
-      const oldScale = effectiveScaleRef.current;
-      const oldPan = panRef.current;
+      const oldScale = liveScaleRef.current;
+      const oldPan = livePanRef.current;
 
       // Trackpad pinch sets ctrlKey; normal wheel also zooms smoothly
       const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002));
@@ -232,24 +331,34 @@ export function CollageViewport({
       if (newScale === oldScale) return;
 
       const scaleRatio = newScale / oldScale;
-      const nextPan = {
+      livePanRef.current = {
         x: pointerX - (pointerX - oldPan.x) * scaleRatio,
         y: pointerY - (pointerY - oldPan.y) * scaleRatio,
       };
-      setPan(nextPan);
-      dispatch({ type: 'SET_ZOOM', zoom: newScale });
+      liveScaleRef.current = newScale;
+      dirtyCommitRef.current = true;
+      setInteracting(true);
+      scheduleVisualTransform();
+
+      if (wheelCommitTimerRef.current !== null) {
+        window.clearTimeout(wheelCommitTimerRef.current);
+      }
+      wheelCommitTimerRef.current = window.setTimeout(() => {
+        commitGesture();
+      }, 140);
     };
 
     stage.addEventListener('wheel', onWheel, { passive: false });
     return () => stage.removeEventListener('wheel', onWheel);
-  }, [hasItems, dispatch]);
+  }, [hasItems, refreshStageRect, setInteracting, scheduleVisualTransform, commitGesture]);
 
   const beginPinch = () => {
     const stage = stageRef.current;
     const pts = Array.from(pointersRef.current.values());
     if (!stage || pts.length < 2 || !pts[0] || !pts[1]) return;
 
-    const rect = stage.getBoundingClientRect();
+    const rect = stageRectRef.current ?? refreshStageRect();
+    if (!rect) return;
     const dx = pts[1].x - pts[0].x;
     const dy = pts[1].y - pts[0].y;
     const dist = Math.hypot(dx, dy);
@@ -261,10 +370,11 @@ export function CollageViewport({
     pinchStartRef.current = {
       dist: Math.max(1, dist),
       midpoint,
-      startScale: effectiveScaleRef.current,
-      startPan: panRef.current,
+      startScale: liveScaleRef.current,
+      startPan: livePanRef.current,
     };
     panStartRef.current = null;
+    setInteracting(true);
     setIsPanning(true);
   };
 
@@ -275,6 +385,7 @@ export function CollageViewport({
     const target = e.target as HTMLElement | null;
     if (target?.closest('.stage-hud') || target?.closest('.empty-stage')) return;
 
+    refreshStageRect();
     const stage = e.currentTarget;
     stage.setPointerCapture(e.pointerId);
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -289,7 +400,7 @@ export function CollageViewport({
       panStartRef.current = {
         pointerId: e.pointerId,
         startClient: { x: e.clientX, y: e.clientY },
-        startPan: panRef.current,
+        startPan: livePanRef.current,
         moved: false,
         targetSlotId:
           slotEl?.getAttribute('data-slot-id') ?? slotEl?.getAttribute('data-slot-cell') ?? null,
@@ -308,7 +419,8 @@ export function CollageViewport({
     if (pointersRef.current.size >= 2 && pinchStartRef.current) {
       const pts = Array.from(pointersRef.current.values());
       if (!pts[0] || !pts[1]) return;
-      const rect = stage.getBoundingClientRect();
+      const rect = stageRectRef.current ?? refreshStageRect();
+      if (!rect) return;
       const dx = pts[1].x - pts[0].x;
       const dy = pts[1].y - pts[0].y;
       const dist = Math.max(1, Math.hypot(dx, dy));
@@ -321,11 +433,13 @@ export function CollageViewport({
       const nextScale = clampScale(startScale * (dist / startDist));
       const ratio = nextScale / startScale;
 
-      setPan({
+      livePanRef.current = {
         x: midpoint.x - (startMid.x - startPan.x) * ratio,
         y: midpoint.y - (startMid.y - startPan.y) * ratio,
-      });
-      dispatch({ type: 'SET_ZOOM', zoom: nextScale });
+      };
+      liveScaleRef.current = nextScale;
+      dirtyCommitRef.current = true;
+      scheduleVisualTransform();
       return;
     }
 
@@ -335,13 +449,16 @@ export function CollageViewport({
       const dy = e.clientY - panStart.startClient.y;
       if (!panStart.moved && Math.hypot(dx, dy) > TAP_SLOP_PX) {
         panStart.moved = true;
+        setInteracting(true);
         setIsPanning(true);
       }
       if (panStart.moved) {
-        setPan({
+        livePanRef.current = {
           x: panStart.startPan.x + dx,
           y: panStart.startPan.y + dy,
-        });
+        };
+        dirtyCommitRef.current = true;
+        scheduleVisualTransform();
       }
     }
   };
@@ -371,7 +488,7 @@ export function CollageViewport({
         panStartRef.current = {
           pointerId: remId,
           startClient: remPt,
-          startPan: panRef.current,
+          startPan: livePanRef.current,
           moved: true,
           targetSlotId: null,
         };
@@ -384,6 +501,7 @@ export function CollageViewport({
       panStartRef.current = null;
       pinchStartRef.current = null;
       setIsPanning(false);
+      commitGesture();
     }
   };
 
@@ -463,7 +581,9 @@ export function CollageViewport({
                 >
                   <ZoomOut size={15} />
                 </button>
-                <span className="hud-zoom-label">{Math.round(effectiveScale * 100)}%</span>
+                <span ref={hudZoomLabelRef} className="hud-zoom-label">
+                  {Math.round(effectiveScale * 100)}%
+                </span>
                 <button
                   type="button"
                   className="hud-btn"
@@ -533,9 +653,10 @@ export function CollageViewport({
             </div>
 
             <div
+              ref={panLayerRef}
               className="collage-pan-layer"
               style={{
-                transform: `translate3d(${pan.x}px, ${pan.y}px, 0)`,
+                transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${effectiveScale})`,
               }}
             >
               <div
@@ -543,32 +664,24 @@ export function CollageViewport({
                   .filter(Boolean)
                   .join(' ')}
                 style={{
-                  width: `${metrics.canvasWidth * effectiveScale}px`,
-                  height: `${metrics.canvasHeight * effectiveScale}px`,
+                  width: `${metrics.canvasWidth}px`,
+                  height: `${metrics.canvasHeight}px`,
                 }}
               >
-                <div
-                  style={{
-                    width: `${metrics.canvasWidth}px`,
-                    height: `${metrics.canvasHeight}px`,
-                    transform: `scale(${effectiveScale})`,
-                    transformOrigin: 'top left',
-                  }}
-                >
-                  <CollageRenderer
-                    project={state.project}
-                    metrics={metrics}
-                    settings={state.settings}
-                    localAssetUrls={localAssetUrls}
-                    scopeId={`preview-${state.project.id}`}
-                    interactive
-                    enableNativeDrag={false}
-                    selectedSlotId={isFullscreen ? null : state.selectedSlotId}
-                    focusMode={isFullscreen ? 'off' : focusMode}
-                    selectionScale={effectiveScale}
-                    onDoubleClickSlot={(slotId) => openImagePickerForSlot(slotId)}
-                  />
-                </div>
+                <CollageRenderer
+                  ref={collageRootRef}
+                  project={state.project}
+                  metrics={metrics}
+                  settings={state.settings}
+                  localAssetUrls={localAssetUrls}
+                  scopeId={`preview-${state.project.id}`}
+                  interactive
+                  enableNativeDrag={false}
+                  selectedSlotId={isFullscreen ? null : state.selectedSlotId}
+                  focusMode={isFullscreen ? 'off' : focusMode}
+                  selectionScale={effectiveScale}
+                  onDoubleClickSlot={openImagePickerForSlot}
+                />
               </div>
             </div>
           </>
