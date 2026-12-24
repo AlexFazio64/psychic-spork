@@ -34,6 +34,7 @@ interface CollageRendererProps {
   dragOverSlotId?: string | null;
   focusMode?: 'off' | 'dim' | 'blur';
   selectionScale?: number;
+  allowOverflow?: boolean;
   overrideUrls?: Record<string, string>; // usato dall'export PNG con data URL hydrated
   excludedSlotIds?: Set<string>;
   onSelectSlot?: (slotId: string) => void;
@@ -84,6 +85,7 @@ export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererP
       dragOverSlotId = null,
       focusMode = 'off',
       selectionScale = 1,
+      allowOverflow = false,
       overrideUrls,
       excludedSlotIds,
       onSelectSlot,
@@ -157,11 +159,12 @@ export const CollageRenderer = React.forwardRef<HTMLDivElement, CollageRendererP
     ]
       .filter(Boolean)
       .join(' ');
-    const rootStyle = {
+    const rootStyle: React.CSSProperties = {
       width: `${metrics.canvasWidth}px`,
       height: `${metrics.canvasHeight}px`,
       padding: spacingToCss(metrics.outerPaddingPx),
       background: backgroundToCss(project.globalStyle.background),
+      ...(allowOverflow ? { overflow: 'visible' } : {}),
       ...(interactive ? ({ '--inv-scale': String(invScale) } as React.CSSProperties) : {}),
     };
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Download, EyeOff, Upload } from 'lucide-react';
 import {
   downloadPngBlob,
@@ -6,12 +6,19 @@ import {
   type ExportEngine,
 } from '../export/exportPng.ts';
 import {
+  computeExportStageGeometry,
+  hasPotentialOverflowTransform,
+  type ExportStageGeometry,
+  type RelativeBounds,
+} from '../export/overscan.ts';
+import {
   evaluateOutputSizeWarning,
   runExportPreflight,
   type PreflightResult,
 } from '../export/preflight.ts';
 import { useStudio } from '../state/studioContext.tsx';
 import { CollageRenderer } from './CollageRenderer.tsx';
+import { NumericField } from './NumericField.tsx';
 
 interface ExportModalProps {
   open: boolean;
@@ -21,18 +28,41 @@ interface ExportModalProps {
 export function ExportModal({ open, onClose }: ExportModalProps) {
   const { state, metrics, localAssetUrls, notify, openImagePickerForSlot } = useStudio();
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const offscreenStageRef = useRef<HTMLDivElement>(null);
   const offscreenRef = useRef<HTMLDivElement>(null);
 
   const [scale, setScale] = useState(1);
   const [engine, setEngine] = useState<ExportEngine>('dom');
+  const [bleedEnabled, setBleedEnabled] = useState(false);
+  const [bleedPx, setBleedPx] = useState(120);
+  const [autoFitBounds, setAutoFitBounds] = useState(true);
+  const [measuredGeom, setMeasuredGeom] = useState<ExportStageGeometry | null>(null);
   const [excludedIds, setExcludedIds] = useState<Set<string>>(new Set());
   const [preflight, setPreflight] = useState<PreflightResult | null>(null);
   const [checking, setChecking] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const outW = Math.round(metrics.canvasWidth * scale);
-  const outH = Math.round(metrics.canvasHeight * scale);
+  const hasOverflowTransforms = useMemo(
+    () => hasPotentialOverflowTransform(state.project.globalStyle.customCss, state.project.items),
+    [state.project.globalStyle.customCss, state.project.items],
+  );
+
+  const stageGeom = useMemo(
+    () =>
+      measuredGeom && bleedEnabled && autoFitBounds
+        ? measuredGeom
+        : computeExportStageGeometry({
+            canvasWidth: metrics.canvasWidth,
+            canvasHeight: metrics.canvasHeight,
+            enabled: bleedEnabled && engine === 'dom',
+            bleedPx,
+          }),
+    [measuredGeom, bleedEnabled, autoFitBounds, engine, metrics.canvasWidth, metrics.canvasHeight, bleedPx],
+  );
+
+  const outW = Math.round(stageGeom.stageWidth * scale);
+  const outH = Math.round(stageGeom.stageHeight * scale);
   const sizeWarning = evaluateOutputSizeWarning(outW, outH);
 
   useEffect(() => {
@@ -40,12 +70,17 @@ export function ExportModal({ open, onClose }: ExportModalProps) {
     if (!dialog) return;
     if (open) {
       setPreflight(null);
+      setMeasuredGeom(null);
       setError(null);
       if (!dialog.open) dialog.showModal();
     } else if (dialog.open) {
       dialog.close();
     }
   }, [open]);
+
+  useEffect(() => {
+    setMeasuredGeom(null);
+  }, [bleedEnabled, bleedPx, autoFitBounds, metrics.canvasWidth, metrics.canvasHeight]);
 
   const handleRunPreflight = async (nextExcluded = excludedIds) => {
     setChecking(true);
@@ -54,8 +89,8 @@ export function ExportModal({ open, onClose }: ExportModalProps) {
       const result = await runExportPreflight(
         state.project,
         state.settings,
-        metrics.canvasWidth,
-        metrics.canvasHeight,
+        stageGeom.stageWidth,
+        stageGeom.stageHeight,
         scale,
         nextExcluded,
       );
@@ -70,6 +105,33 @@ export function ExportModal({ open, onClose }: ExportModalProps) {
     }
   };
 
+  const measureTransformedBounds = (): RelativeBounds | null => {
+    const rootEl = offscreenRef.current;
+    const stageEl = offscreenStageRef.current;
+    if (!rootEl || !stageEl) return null;
+
+    const stageRect = stageEl.getBoundingClientRect();
+    const originX = stageRect.left + stageGeom.offsetX;
+    const originY = stageRect.top + stageGeom.offsetY;
+
+    const rootRect = rootEl.getBoundingClientRect();
+    let minX = rootRect.left - originX;
+    let minY = rootRect.top - originY;
+    let maxX = rootRect.right - originX;
+    let maxY = rootRect.bottom - originY;
+
+    const cells = rootEl.querySelectorAll<HTMLElement>('.collage-cell');
+    for (const cell of cells) {
+      const r = cell.getBoundingClientRect();
+      minX = Math.min(minX, r.left - originX);
+      minY = Math.min(minY, r.top - originY);
+      maxX = Math.max(maxX, r.right - originX);
+      maxY = Math.max(maxY, r.bottom - originY);
+    }
+
+    return { minX, minY, maxX, maxY };
+  };
+
   const handleExport = async () => {
     if (state.project.items.length === 0) {
       notify('Aggiungi almeno un film prima di esportare.', 'warn');
@@ -79,27 +141,54 @@ export function ExportModal({ open, onClose }: ExportModalProps) {
     setExporting(true);
     setError(null);
     try {
-      const check =
-        preflight ??
-        (await handleRunPreflight(excludedIds));
+      const check = preflight ?? (await handleRunPreflight(excludedIds));
       if (!check) return;
 
-      // Attende un frame così il nodo offscreen riceve i data URL hydrated
+      // Attende due frame così il nodo offscreen riceve i data URL hydrated
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+      let activeGeom = computeExportStageGeometry({
+        canvasWidth: metrics.canvasWidth,
+        canvasHeight: metrics.canvasHeight,
+        enabled: bleedEnabled && engine === 'dom',
+        bleedPx,
+      });
+
+      if (bleedEnabled && engine === 'dom' && autoFitBounds) {
+        const bounds = measureTransformedBounds();
+        if (bounds) {
+          activeGeom = computeExportStageGeometry({
+            canvasWidth: metrics.canvasWidth,
+            canvasHeight: metrics.canvasHeight,
+            enabled: true,
+            bleedPx,
+            measuredBounds: bounds,
+          });
+          setMeasuredGeom(activeGeom);
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        }
+      }
+
+      const captureNode =
+        bleedEnabled && engine === 'dom' ? offscreenStageRef.current : offscreenRef.current;
 
       const { blob, engineUsed } = await exportCollageAsPng({
         engine,
-        node: offscreenRef.current,
+        node: captureNode,
         project: state.project,
         metrics,
         hydratedUrls: check.hydratedUrls,
         scale,
         excludedSlotIds: excludedIds,
+        stageWidth: activeGeom.stageWidth,
+        stageHeight: activeGeom.stageHeight,
       });
 
-      downloadPngBlob(blob, state.project.name, check.outputWidth, check.outputHeight);
+      const finalW = Math.round(activeGeom.stageWidth * scale);
+      const finalH = Math.round(activeGeom.stageHeight * scale);
+      downloadPngBlob(blob, state.project.name, finalW, finalH);
       notify(
-        `PNG lossless scaricato (${check.outputWidth}×${check.outputHeight} px · ${engineUsed}).`,
+        `PNG lossless scaricato (${finalW}×${finalH} px · ${engineUsed}).`,
         'ok',
       );
     } catch (err) {
@@ -165,6 +254,59 @@ export function ExportModal({ open, onClose }: ExportModalProps) {
                   </select>
                 </label>
               </div>
+
+              {engine === 'dom' && (
+                <section className="section">
+                  <h3 className="section-title">Overflow / trasformazioni 3D</h3>
+                  <label className="check-row">
+                    <input
+                      type="checkbox"
+                      checked={bleedEnabled}
+                      onChange={(e) => {
+                        setBleedEnabled(e.target.checked);
+                        setPreflight(null);
+                      }}
+                    />
+                    <span>Espandi area export (includi overflow 3D / bleed)</span>
+                  </label>
+
+                  {hasOverflowTransforms && !bleedEnabled && (
+                    <div className="notice warn" style={{ fontSize: 11.5 }}>
+                      <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+                      <span>
+                        Rilevate trasformazioni CSS o rotazioni slot: attiva questa opzione per
+                        evitare tagli ai bordi del PNG.
+                      </span>
+                    </div>
+                  )}
+
+                  {bleedEnabled && (
+                    <div className="row-2">
+                      <NumericField
+                        label="Bleed extra"
+                        value={bleedPx}
+                        min={0}
+                        max={2000}
+                        step={10}
+                        unitSuffix="px"
+                        ariaLabel="Bleed extra export"
+                        onCommit={(val) => {
+                          setBleedPx(val);
+                          setPreflight(null);
+                        }}
+                      />
+                      <label className="check-row" style={{ alignSelf: 'end', paddingBottom: 6 }}>
+                        <input
+                          type="checkbox"
+                          checked={autoFitBounds}
+                          onChange={(e) => setAutoFitBounds(e.target.checked)}
+                        />
+                        <span>Auto-fit bordi 3D</span>
+                      </label>
+                    </div>
+                  )}
+                </section>
+              )}
 
               {sizeWarning && (
                 <div className="notice warn">
@@ -267,16 +409,36 @@ export function ExportModal({ open, onClose }: ExportModalProps) {
       {/* Nodo offscreen montato 1:1 in pixel per il rendering fedele DOM -> PNG */}
       {open && preflight && (
         <div className="offscreen-export" aria-hidden="true">
-          <CollageRenderer
-            ref={offscreenRef}
-            project={state.project}
-            metrics={metrics}
-            settings={state.settings}
-            localAssetUrls={localAssetUrls}
-            overrideUrls={preflight.hydratedUrls}
-            excludedSlotIds={excludedIds}
-            scopeId={`export-${state.project.id}`}
-          />
+          <div
+            ref={offscreenStageRef}
+            className="export-overscan-stage"
+            style={{
+              position: 'relative',
+              width: `${stageGeom.stageWidth}px`,
+              height: `${stageGeom.stageHeight}px`,
+              overflow: 'hidden',
+            }}
+          >
+            <div
+              style={{
+                position: 'absolute',
+                left: `${stageGeom.offsetX}px`,
+                top: `${stageGeom.offsetY}px`,
+              }}
+            >
+              <CollageRenderer
+                ref={offscreenRef}
+                project={state.project}
+                metrics={metrics}
+                settings={state.settings}
+                localAssetUrls={localAssetUrls}
+                overrideUrls={preflight.hydratedUrls}
+                excludedSlotIds={excludedIds}
+                allowOverflow={bleedEnabled && engine === 'dom'}
+                scopeId={`export-${state.project.id}`}
+              />
+            </div>
+          </div>
         </div>
       )}
     </>

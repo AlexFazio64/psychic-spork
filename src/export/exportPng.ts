@@ -27,8 +27,12 @@ export async function exportCollageAsPng(options: {
   hydratedUrls: Record<string, string>;
   scale: number;
   excludedSlotIds?: Set<string>;
+  stageWidth?: number;
+  stageHeight?: number;
 }): Promise<{ blob: Blob; engineUsed: ExportEngine }> {
   const excluded = options.excludedSlotIds ?? new Set<string>();
+  const captureW = options.stageWidth ?? options.metrics.canvasWidth;
+  const captureH = options.stageHeight ?? options.metrics.canvasHeight;
 
   await waitForFonts();
 
@@ -47,8 +51,8 @@ export async function exportCollageAsPng(options: {
     const blob = await toBlob(options.node, {
       cacheBust: false,
       pixelRatio: options.scale,
-      width: options.metrics.canvasWidth,
-      height: options.metrics.canvasHeight,
+      width: captureW,
+      height: captureH,
       type: 'image/png',
       skipFonts: false,
     });
@@ -64,8 +68,8 @@ export async function exportCollageAsPng(options: {
       const retryBlob = await toBlob(options.node, {
         cacheBust: false,
         pixelRatio: options.scale,
-        width: options.metrics.canvasWidth,
-        height: options.metrics.canvasHeight,
+        width: captureW,
+        height: captureH,
         type: 'image/png',
         skipFonts: true,
       });
