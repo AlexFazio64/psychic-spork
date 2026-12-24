@@ -51,7 +51,7 @@ function StudioShell() {
   // Trigger auto-scroll whenever the user returns to Lista after selecting on the canvas (#18)
   useEffect(() => {
     if (!pendingCanvasScrollRef.current) return;
-    const isMobile = typeof window !== 'undefined' && window.innerWidth <= 920;
+    const isMobile = typeof window !== 'undefined' && window.innerWidth <= 1024;
     const listVisible = sidebarTab === 'list' && (!isMobile || mobilePane === 'films');
     if (listVisible) {
       pendingCanvasScrollRef.current = false;
@@ -61,7 +61,7 @@ function StudioShell() {
 
   const handleSelectSlotFromCanvas = (slotId: string) => {
     if (!slotId) return;
-    const isMobile = typeof window !== 'undefined' && window.innerWidth <= 920;
+    const isMobile = typeof window !== 'undefined' && window.innerWidth <= 1024;
     const listVisible = sidebarTab === 'list' && (!isMobile || mobilePane === 'films');
     if (listVisible) {
       pendingCanvasScrollRef.current = false;
