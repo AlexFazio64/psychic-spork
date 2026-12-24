@@ -104,6 +104,7 @@ export function resolveSlotStyle(
     width: override.border?.width ?? globalStyle.border.width,
     style: override.border?.style ?? globalStyle.border.style,
     color: override.border?.color ?? globalStyle.border.color,
+    opacity: override.border?.opacity ?? globalStyle.border.opacity ?? 1,
     radius: {
       ...globalStyle.border.radius,
       ...override.border?.radius,
@@ -157,10 +158,17 @@ export function backgroundToCss(bg: BackgroundStyle): string {
       return `linear-gradient(${bg.gradientAngle}deg, ${bg.gradientFrom}, ${bg.gradientTo})`;
     case 'radial-gradient':
       return `radial-gradient(circle, ${bg.gradientFrom}, ${bg.gradientTo})`;
+    case 'ambient-blur':
     case 'solid':
     default:
       return bg.color;
   }
+}
+
+export function borderColorToCss(color: string, opacity = 1): string {
+  const safeOpacity = Number.isFinite(opacity) ? Math.max(0, Math.min(1, opacity)) : 1;
+  if (safeOpacity >= 0.999) return color;
+  return hexToRgba(color, safeOpacity);
 }
 
 export function spacingToCss(spacing: BoxSpacing): string {
@@ -174,13 +182,19 @@ export function radiusToCss(radius: BorderRadius): string {
 export function shadowToCss(preset: ShadowPreset): string {
   switch (preset) {
     case 'soft':
-      return '0 8px 24px rgba(0, 0, 0, 0.35)';
+      return '0 4px 12px rgba(0, 0, 0, 0.28), 0 12px 28px rgba(0, 0, 0, 0.22)';
     case 'medium':
-      return '0 14px 36px rgba(0, 0, 0, 0.5)';
+      return '0 8px 20px rgba(0, 0, 0, 0.4), 0 20px 44px rgba(0, 0, 0, 0.34)';
     case 'dramatic':
-      return '0 24px 60px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.06)';
+      return '0 14px 30px rgba(0, 0, 0, 0.58), 0 28px 68px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(255, 255, 255, 0.08)';
+    case 'float':
+      return '0 18px 38px rgba(0, 0, 0, 0.42), 0 36px 80px rgba(0, 0, 0, 0.28)';
+    case 'sharp':
+      return '6px 6px 0 rgba(0, 0, 0, 0.65)';
+    case 'glow':
+      return '0 0 18px rgba(255, 255, 255, 0.16), 0 10px 26px rgba(0, 0, 0, 0.42)';
     case 'inset':
-      return 'inset 0 0 24px rgba(0, 0, 0, 0.6)';
+      return 'inset 0 0 24px rgba(0, 0, 0, 0.65), inset 0 0 0 1px rgba(255, 255, 255, 0.08)';
     case 'none':
     default:
       return 'none';

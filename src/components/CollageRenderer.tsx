@@ -1,11 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Film, SkipForward } from 'lucide-react';
 import { buildTmdbImageUrl } from '../api/tmdb.ts';
+import {
+  buildAmbientColorGrid,
+  buildAmbientCssBackground,
+  tuneAmbientHex,
+} from '../domain/colorSort.ts';
 import { ensureGoogleFontsLoaded } from '../domain/fonts.ts';
 import { selectPreviewTmdbSize } from '../domain/images.ts';
 import { computeLastRowOffsetPx, type GridMetrics } from '../domain/layout.ts';
 import {
   backgroundToCss,
+  borderColorToCss,
   buildScopedCss,
   captionBackgroundToCss,
   captionFontFamilyToCss,
@@ -22,6 +28,10 @@ import {
   spacingToCss,
 } from '../domain/styles.ts';
 import type { AppSettings, Project, SlotItem } from '../domain/types.ts';
+import {
+  extractDominantColorsBatch,
+  renderAmbientBgDataUrl,
+} from '../workers/imageWorkerClient.ts';
 
 interface CollageRendererProps {
   project: Project;
@@ -37,6 +47,7 @@ interface CollageRendererProps {
   selectionScale?: number;
   allowOverflow?: boolean;
   overrideUrls?: Record<string, string>; // usato dall'export PNG con data URL hydrated
+  ambientBgDataUrlOverride?: string | null;
   excludedSlotIds?: Set<string>;
   onSelectSlot?: (slotId: string) => void;
   onDoubleClickSlot?: (slotId: string) => void;
@@ -142,6 +153,7 @@ const CollageRendererInner = React.forwardRef<HTMLDivElement, CollageRendererPro
       selectionScale = 1,
       allowOverflow = false,
       overrideUrls,
+      ambientBgDataUrlOverride,
       excludedSlotIds,
       onSelectSlot,
       onDoubleClickSlot,
@@ -186,6 +198,114 @@ const CollageRendererInner = React.forwardRef<HTMLDivElement, CollageRendererPro
     }, [usedFontIdsKey]);
 
     const visibleItems = project.items.slice(0, metrics.totalSlots);
+    const canvasBg = project.globalStyle.background;
+    const isAmbientBg = canvasBg.type === 'ambient-blur';
+
+    const ambientSourceKey = useMemo(() => {
+      if (!isAmbientBg || ambientBgDataUrlOverride) return '';
+      return visibleItems
+        .map((item) => {
+          if (overrideUrls && overrideUrls[item.slotId]) {
+            return `${item.slotId}:ov:${overrideUrls[item.slotId]!.slice(0, 64)}`;
+          }
+          const img = item.image;
+          if (!img) return `${item.slotId}:none`;
+          if (img.kind === 'local') {
+            return `${item.slotId}:loc:${img.localAssetId ?? ''}`;
+          }
+          if (img.kind === 'tmdb' && img.filePath) {
+            return `${item.slotId}:tmdb:${img.filePath}`;
+          }
+          return `${item.slotId}:rem:${img.url}`;
+        })
+        .join('|');
+    }, [isAmbientBg, ambientBgDataUrlOverride, visibleItems, overrideUrls]);
+
+    const [ambientBgStyle, setAmbientBgStyle] = useState<{ dataUrl: string | null; cssFallback: string | null }>({
+      dataUrl: null,
+      cssFallback: null,
+    });
+
+    useEffect(() => {
+      if (!isAmbientBg || ambientBgDataUrlOverride) {
+        setAmbientBgStyle({ dataUrl: null, cssFallback: null });
+        return;
+      }
+
+      let cancelled = false;
+      const fallbackHex = canvasBg.color || '#101012';
+      const blurAmount = canvasBg.ambientBlur ?? 65;
+      const saturationPct = canvasBg.ambientSaturation ?? 120;
+      const brightnessPct = canvasBg.ambientBrightness ?? 55;
+
+      const entries: Array<{ slotId: string; src: string; isLocal?: boolean }> = [];
+      for (const item of visibleItems) {
+        if (overrideUrls && overrideUrls[item.slotId]) {
+          entries.push({ slotId: item.slotId, src: overrideUrls[item.slotId]!, isLocal: true });
+          continue;
+        }
+        const img = item.image;
+        if (!img) continue;
+        if (img.kind === 'local') {
+          const src =
+            (img.localAssetId && localAssetUrls[img.localAssetId]) || img.embeddedDataUrl || null;
+          if (src) entries.push({ slotId: item.slotId, src, isLocal: true });
+        } else if (img.kind === 'tmdb' && img.filePath) {
+          // Usa sempre w185 con crossOrigin='anonymous' per minimizzare banda/VRAM e riusare la cache
+          entries.push({ slotId: item.slotId, src: buildTmdbImageUrl(img.filePath, 'w185') });
+        } else if (img.url) {
+          entries.push({ slotId: item.slotId, src: img.url });
+        }
+      }
+
+      (async () => {
+        const colorResults = await extractDominantColorsBatch(entries, 4);
+        if (cancelled) return;
+        const hexMap: Record<string, string | null> = {};
+        for (const [slotId, info] of Object.entries(colorResults)) {
+          hexMap[slotId] = info ? info.hex : null;
+        }
+        const slotIds = visibleItems.map((i) => i.slotId);
+        const rawGrid = buildAmbientColorGrid(slotIds, metrics.cols, metrics.rows, hexMap, fallbackHex);
+        const tunedGrid = rawGrid.map((c) => tuneAmbientHex(c, saturationPct, brightnessPct));
+        const cssFallback = buildAmbientCssBackground(
+          tunedGrid,
+          metrics.cols,
+          metrics.rows,
+          fallbackHex,
+        );
+        const dataUrl = await renderAmbientBgDataUrl({
+          cols: metrics.cols,
+          rows: metrics.rows,
+          colors: rawGrid,
+          fallbackHex,
+          blurAmount,
+          saturationPct,
+          brightnessPct,
+          aspectRatio: metrics.canvasWidth / Math.max(1, metrics.canvasHeight),
+        });
+        if (cancelled) return;
+        setAmbientBgStyle({ dataUrl, cssFallback });
+      })();
+
+      return () => {
+        cancelled = true;
+      };
+    }, [
+      isAmbientBg,
+      ambientBgDataUrlOverride,
+      ambientSourceKey,
+      canvasBg.color,
+      canvasBg.ambientBlur,
+      canvasBg.ambientSaturation,
+      canvasBg.ambientBrightness,
+      metrics.cols,
+      metrics.rows,
+      metrics.canvasWidth,
+      metrics.canvasHeight,
+      localAssetUrls,
+    ]);
+
     const { lastRowStartIndex, offsetPx: lastRowOffsetPx } = computeLastRowOffsetPx(
       visibleItems.length,
       metrics.cols,
@@ -214,11 +334,25 @@ const CollageRendererInner = React.forwardRef<HTMLDivElement, CollageRendererPro
     ]
       .filter(Boolean)
       .join(' ');
+    const activeAmbientUrl = ambientBgDataUrlOverride ?? ambientBgStyle.dataUrl;
     const rootStyle: React.CSSProperties = {
       width: `${metrics.canvasWidth}px`,
       height: `${metrics.canvasHeight}px`,
       padding: spacingToCss(metrics.outerPaddingPx),
-      background: backgroundToCss(project.globalStyle.background),
+      ...(isAmbientBg && activeAmbientUrl
+        ? {
+            backgroundColor: canvasBg.color || '#101012',
+            backgroundImage: `url("${activeAmbientUrl}")`,
+            backgroundPosition: 'center',
+            backgroundSize: 'cover',
+            backgroundRepeat: 'no-repeat',
+          }
+        : {
+            background:
+              isAmbientBg && ambientBgStyle.cssFallback
+                ? ambientBgStyle.cssFallback
+                : backgroundToCss(canvasBg),
+          }),
       ...(allowOverflow ? { overflow: 'visible' } : {}),
       ...(interactive ? ({ '--inv-scale': String(invScale) } as React.CSSProperties) : {}),
     };
@@ -408,7 +542,7 @@ const CollageRendererInner = React.forwardRef<HTMLDivElement, CollageRendererPro
                       padding: spacingToCss(resolved.slotPaddingPx),
                       border:
                         borderWidth > 0
-                          ? `${borderWidth}px ${resolved.border.style} ${resolved.border.color}`
+                          ? `${borderWidth}px ${resolved.border.style} ${borderColorToCss(resolved.border.color, resolved.border.opacity ?? 1)}`
                           : 'none',
                       borderRadius: radiusToCss(resolved.borderRadiusPx),
                       boxShadow: shadowToCss(resolved.shadow),

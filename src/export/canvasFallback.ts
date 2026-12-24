@@ -1,5 +1,10 @@
+import {
+  buildAmbientColorGrid,
+  tuneAmbientHex,
+} from '../domain/colorSort.ts';
 import { computeLastRowOffsetPx, type GridMetrics } from '../domain/layout.ts';
 import {
+  borderColorToCss,
   captionFontFamilyToCss,
   captionFontWeightToCss,
   formatCaptionLabel,
@@ -9,10 +14,124 @@ import {
   resolveSlotStyle,
   type ResolvedSlotStyle,
 } from '../domain/styles.ts';
-import type { BackgroundStyle, CaptionStyle, Project } from '../domain/types.ts';
+import type { BackgroundStyle, CaptionStyle, Project, ShadowPreset } from '../domain/types.ts';
+import { extractDominantColorsBatch } from '../workers/imageWorkerClient.ts';
+
+type AnyCanvas2DContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
+function applySlotShadow(ctx: AnyCanvas2DContext, preset: ShadowPreset): boolean {
+  switch (preset) {
+    case 'soft':
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.34)';
+      ctx.shadowBlur = 24;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 8;
+      return true;
+    case 'medium':
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.48)';
+      ctx.shadowBlur = 38;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 14;
+      return true;
+    case 'dramatic':
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.68)';
+      ctx.shadowBlur = 58;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 22;
+      return true;
+    case 'float':
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.44)';
+      ctx.shadowBlur = 66;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 26;
+      return true;
+    case 'sharp':
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetX = 6;
+      ctx.shadowOffsetY = 6;
+      return true;
+    case 'glow':
+      ctx.shadowColor = 'rgba(255, 255, 255, 0.22)';
+      ctx.shadowBlur = 22;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+      return true;
+    case 'inset':
+    case 'none':
+    default:
+      return false;
+  }
+}
+
+async function fillAmbientBackground(
+  ctx: AnyCanvas2DContext,
+  project: Project,
+  metrics: GridMetrics,
+  hydratedUrls: Record<string, string>,
+  w: number,
+  h: number,
+): Promise<void> {
+  const bg = project.globalStyle.background;
+  const fallbackHex = bg.color || '#101012';
+  ctx.fillStyle = fallbackHex;
+  ctx.fillRect(0, 0, w, h);
+
+  const visibleItems = project.items.slice(0, metrics.totalSlots);
+  const entries: Array<{ slotId: string; src: string; isLocal?: boolean }> = [];
+  for (const item of visibleItems) {
+    const src = hydratedUrls[item.slotId];
+    if (src) entries.push({ slotId: item.slotId, src, isLocal: true });
+  }
+  const colorResults = await extractDominantColorsBatch(entries, 4);
+  const hexMap: Record<string, string | null> = {};
+  for (const [slotId, info] of Object.entries(colorResults)) {
+    hexMap[slotId] = info ? info.hex : null;
+  }
+  const rawGrid = buildAmbientColorGrid(
+    visibleItems.map((i) => i.slotId),
+    metrics.cols,
+    metrics.rows,
+    hexMap,
+    fallbackHex,
+  );
+
+  const sat = bg.ambientSaturation ?? 120;
+  const bri = bg.ambientBrightness ?? 55;
+  const blurAmount = bg.ambientBlur ?? 65;
+
+  const srcCanvas = document.createElement('canvas');
+  srcCanvas.width = Math.max(1, metrics.cols);
+  srcCanvas.height = Math.max(1, metrics.rows);
+  const srcCtx = srcCanvas.getContext('2d');
+  if (!srcCtx) return;
+
+  for (let r = 0; r < metrics.rows; r++) {
+    for (let c = 0; c < metrics.cols; c++) {
+      const idx = r * metrics.cols + c;
+      const raw = rawGrid[idx] || fallbackHex;
+      srcCtx.fillStyle = tuneAmbientHex(raw, sat, bri);
+      srcCtx.fillRect(c, r, 1, 1);
+    }
+  }
+
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  const blurPx = Math.max(0, Math.round((blurAmount / 100) * Math.min(w, h) * 0.14));
+  if (blurPx > 0 && 'filter' in ctx) {
+    ctx.filter = `blur(${blurPx}px)`;
+    const pad = blurPx * 1.4;
+    ctx.drawImage(srcCanvas, -pad, -pad, w + pad * 2, h + pad * 2);
+    ctx.filter = 'none';
+  } else {
+    ctx.drawImage(srcCanvas, 0, 0, w, h);
+  }
+  ctx.restore();
+}
 
 function fillBackground(
-  ctx: CanvasRenderingContext2D,
+  ctx: AnyCanvas2DContext,
   bg: BackgroundStyle,
   x: number,
   y: number,
@@ -55,7 +174,7 @@ function fillBackground(
 }
 
 function roundedRectPath(
-  ctx: CanvasRenderingContext2D,
+  ctx: AnyCanvas2DContext,
   x: number,
   y: number,
   w: number,
@@ -110,7 +229,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 function wrapCaptionLines(
-  ctx: CanvasRenderingContext2D,
+  ctx: AnyCanvas2DContext,
   fullText: string,
   maxWidth: number,
   maxLines: 1 | 2,
@@ -146,7 +265,7 @@ function wrapCaptionLines(
 }
 
 function drawCanvasCaption(
-  ctx: CanvasRenderingContext2D,
+  ctx: AnyCanvas2DContext,
   cap: CaptionStyle,
   fontSizePx: number,
   paddingYPx: number,
@@ -243,7 +362,7 @@ function drawCanvasCaption(
 }
 
 function drawCanvasYearBadge(
-  ctx: CanvasRenderingContext2D,
+  ctx: AnyCanvas2DContext,
   resolved: ResolvedSlotStyle,
   releaseYear: number | null | undefined,
   sx: number,
@@ -340,10 +459,21 @@ export async function renderCollageCanvas2D(
   scale: number,
   excludedSlotIds: Set<string> = new Set(),
 ): Promise<Blob> {
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(metrics.canvasWidth * scale);
-  canvas.height = Math.round(metrics.canvasHeight * scale);
-  const ctx = canvas.getContext('2d');
+  const outW = Math.round(metrics.canvasWidth * scale);
+  const outH = Math.round(metrics.canvasHeight * scale);
+  const useOffscreen =
+    typeof OffscreenCanvas !== 'undefined' &&
+    typeof OffscreenCanvas.prototype.convertToBlob === 'function';
+  const offscreenCanvas = useOffscreen ? new OffscreenCanvas(outW, outH) : null;
+  const domCanvas = useOffscreen ? null : document.createElement('canvas');
+  if (domCanvas) {
+    domCanvas.width = outW;
+    domCanvas.height = outH;
+  }
+
+  const ctx: AnyCanvas2DContext | null = offscreenCanvas
+    ? offscreenCanvas.getContext('2d')
+    : domCanvas!.getContext('2d');
   if (!ctx) {
     throw new Error('Contesto Canvas 2D non disponibile.');
   }
@@ -352,7 +482,25 @@ export async function renderCollageCanvas2D(
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
 
-  fillBackground(ctx, project.globalStyle.background, 0, 0, metrics.canvasWidth, metrics.canvasHeight);
+  if (project.globalStyle.background.type === 'ambient-blur') {
+    await fillAmbientBackground(
+      ctx,
+      project,
+      metrics,
+      hydratedUrls,
+      metrics.canvasWidth,
+      metrics.canvasHeight,
+    );
+  } else {
+    fillBackground(
+      ctx,
+      project.globalStyle.background,
+      0,
+      0,
+      metrics.canvasWidth,
+      metrics.canvasHeight,
+    );
+  }
 
   const visibleItems = project.items.slice(0, metrics.totalSlots);
   const { lastRowStartIndex, offsetPx: lastRowOffsetPx } = computeLastRowOffsetPx(
@@ -402,6 +550,28 @@ export async function renderCollageCanvas2D(
       ctx.rotate((resolved.rotation * Math.PI) / 180);
       ctx.translate(-cx, -cy);
     }
+
+    // Ombra esterna dello slot (prima del clip)
+    ctx.save();
+    if (applySlotShadow(ctx, resolved.shadow)) {
+      roundedRectPath(
+        ctx,
+        sx,
+        sy,
+        sw,
+        sh,
+        resolved.borderRadiusPx.topLeft,
+        resolved.borderRadiusPx.topRight,
+        resolved.borderRadiusPx.bottomRight,
+        resolved.borderRadiusPx.bottomLeft,
+      );
+      ctx.fillStyle =
+        resolved.slotBackground.type === 'transparent'
+          ? 'rgba(0, 0, 0, 1)'
+          : resolved.slotBackground.color || '#101012';
+      ctx.fill();
+    }
+    ctx.restore();
 
     roundedRectPath(
       ctx,
@@ -453,6 +623,27 @@ export async function renderCollageCanvas2D(
       }
     }
 
+    if (resolved.shadow === 'inset') {
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+      ctx.shadowBlur = 24;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.65)';
+      ctx.lineWidth = 10;
+      roundedRectPath(
+        ctx,
+        sx - 5,
+        sy - 5,
+        sw + 10,
+        sh + 10,
+        resolved.borderRadiusPx.topLeft,
+        resolved.borderRadiusPx.topRight,
+        resolved.borderRadiusPx.bottomRight,
+        resolved.borderRadiusPx.bottomLeft,
+      );
+      ctx.stroke();
+      ctx.restore();
+    }
+
     if (resolved.caption.enabled && resolved.caption.placement === 'inside' && captionTitle) {
       drawCanvasCaption(
         ctx,
@@ -473,23 +664,55 @@ export async function renderCollageCanvas2D(
     ctx.restore();
 
     if (resolved.border.style !== 'none' && resolved.border.width > 0) {
-      roundedRectPath(
-        ctx,
-        sx + resolved.border.width / 2,
-        sy + resolved.border.width / 2,
-        sw - resolved.border.width,
-        sh - resolved.border.width,
-        resolved.borderRadiusPx.topLeft,
-        resolved.borderRadiusPx.topRight,
-        resolved.borderRadiusPx.bottomRight,
-        resolved.borderRadiusPx.bottomLeft,
-      );
-      ctx.strokeStyle = resolved.border.color;
-      ctx.lineWidth = resolved.border.width;
+      ctx.strokeStyle = borderColorToCss(resolved.border.color, resolved.border.opacity ?? 1);
       if (resolved.border.style === 'dashed') ctx.setLineDash([12, 8]);
       else if (resolved.border.style === 'dotted') ctx.setLineDash([3, 6]);
       else ctx.setLineDash([]);
-      ctx.stroke();
+
+      if (resolved.border.style === 'double' && resolved.border.width >= 3) {
+        const lineW = Math.max(1, resolved.border.width / 3);
+        ctx.lineWidth = lineW;
+        roundedRectPath(
+          ctx,
+          sx + lineW / 2,
+          sy + lineW / 2,
+          sw - lineW,
+          sh - lineW,
+          resolved.borderRadiusPx.topLeft,
+          resolved.borderRadiusPx.topRight,
+          resolved.borderRadiusPx.bottomRight,
+          resolved.borderRadiusPx.bottomLeft,
+        );
+        ctx.stroke();
+        const inset = resolved.border.width - lineW / 2;
+        roundedRectPath(
+          ctx,
+          sx + inset,
+          sy + inset,
+          sw - inset * 2,
+          sh - inset * 2,
+          Math.max(0, resolved.borderRadiusPx.topLeft - inset),
+          Math.max(0, resolved.borderRadiusPx.topRight - inset),
+          Math.max(0, resolved.borderRadiusPx.bottomRight - inset),
+          Math.max(0, resolved.borderRadiusPx.bottomLeft - inset),
+        );
+        ctx.stroke();
+      } else {
+        roundedRectPath(
+          ctx,
+          sx + resolved.border.width / 2,
+          sy + resolved.border.width / 2,
+          sw - resolved.border.width,
+          sh - resolved.border.width,
+          resolved.borderRadiusPx.topLeft,
+          resolved.borderRadiusPx.topRight,
+          resolved.borderRadiusPx.bottomRight,
+          resolved.borderRadiusPx.bottomLeft,
+        );
+        ctx.lineWidth = resolved.border.width;
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
     }
 
     if (resolved.caption.enabled && resolved.caption.placement === 'outside' && captionTitle) {
@@ -525,8 +748,12 @@ export async function renderCollageCanvas2D(
     ctx.restore();
   }
 
+  if (offscreenCanvas) {
+    return offscreenCanvas.convertToBlob({ type: 'image/png' });
+  }
+
   return new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob((blob) => {
+    domCanvas!.toBlob((blob) => {
       if (!blob) {
         reject(new Error('Impossibile generare il PNG dal Canvas 2D.'));
         return;

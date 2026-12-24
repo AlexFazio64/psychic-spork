@@ -31,19 +31,32 @@ const borderStyleSchema = z.object({
   width: z.number().finite().min(0).max(200),
   style: borderLineStyleSchema,
   color: z.string().max(120),
+  opacity: z.number().finite().min(0).max(1).optional(),
   radius: borderRadiusSchema,
   radiusUnit: sizeUnitSchema.default('px'),
 });
 
 const backgroundStyleSchema = z.object({
-  type: z.enum(['solid', 'transparent', 'linear-gradient', 'radial-gradient']),
+  type: z.enum(['solid', 'transparent', 'linear-gradient', 'radial-gradient', 'ambient-blur']),
   color: z.string().max(120),
   gradientFrom: z.string().max(120),
   gradientTo: z.string().max(120),
   gradientAngle: z.number().finite().min(0).max(360),
+  ambientBlur: z.number().finite().min(0).max(100).optional(),
+  ambientSaturation: z.number().finite().min(0).max(200).optional(),
+  ambientBrightness: z.number().finite().min(20).max(150).optional(),
 });
 
-const shadowPresetSchema = z.enum(['none', 'soft', 'medium', 'dramatic', 'inset']);
+const shadowPresetSchema = z.enum([
+  'none',
+  'soft',
+  'medium',
+  'dramatic',
+  'inset',
+  'sharp',
+  'float',
+  'glow',
+]);
 const objectFitSchema = z.enum(['cover', 'contain', 'fill']);
 
 function toHexByte(n: number): string {
@@ -327,6 +340,7 @@ const slotStyleOverrideSchema = z.object({
       width: z.number().finite().min(0).max(200).optional(),
       style: borderLineStyleSchema.optional(),
       color: z.string().max(120).optional(),
+      opacity: z.number().finite().min(0).max(1).optional(),
       radius: borderRadiusSchema.partial().optional(),
       radiusUnit: sizeUnitSchema.optional(),
     })

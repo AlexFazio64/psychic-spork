@@ -1,7 +1,22 @@
+export interface RgbColor {
+  r: number; // 0..255
+  g: number; // 0..255
+  b: number; // 0..255
+}
+
 export interface HslColor {
   h: number; // 0..360
   s: number; // 0..1
   l: number; // 0..1
+}
+
+export interface DominantColor extends HslColor, RgbColor {
+  hex: string;
+}
+
+export function rgbToHex(r: number, g: number, b: number): string {
+  const clampByte = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
+  return `#${clampByte(r).toString(16).padStart(2, '0')}${clampByte(g).toString(16).padStart(2, '0')}${clampByte(b).toString(16).padStart(2, '0')}`;
 }
 
 export function rgbToHsl(r: number, g: number, b: number): HslColor {
@@ -31,6 +46,35 @@ export function rgbToHsl(r: number, g: number, b: number): HslColor {
   return { h: h * 360, s, l };
 }
 
+export function computeDominantColorFromPixels(data: Uint8ClampedArray): DominantColor | null {
+  let sumR = 0;
+  let sumG = 0;
+  let sumB = 0;
+  let weightSum = 0;
+
+  for (let i = 0; i < data.length; i += 4) {
+    const a = data[i + 3] ?? 0;
+    if (a < 128) continue;
+    const r = data[i] ?? 0;
+    const g = data[i + 1] ?? 0;
+    const b = data[i + 2] ?? 0;
+    const hsl = rgbToHsl(r, g, b);
+    // Favorisce pixel moderatamente saturi e né troppo scuri né troppo chiari
+    const weight = 0.25 + hsl.s * (1 - Math.abs(hsl.l - 0.5) * 1.4);
+    sumR += r * weight;
+    sumG += g * weight;
+    sumB += b * weight;
+    weightSum += weight;
+  }
+
+  if (weightSum <= 0) return null;
+  const r = Math.round(sumR / weightSum);
+  const g = Math.round(sumG / weightSum);
+  const b = Math.round(sumB / weightSum);
+  const hsl = rgbToHsl(r, g, b);
+  return { ...hsl, r, g, b, hex: rgbToHex(r, g, b) };
+}
+
 /**
  * Converte HSL in un punteggio scalare ordinabile:
  * i toni neutri (bassa saturazione) vengono raggruppati in coda ordinati per luminosità,
@@ -43,17 +87,28 @@ export function hslToSortScore(hsl: HslColor): number {
   return hsl.h + hsl.l * 0.01;
 }
 
-const dominantColorCache = new Map<string, HslColor | null>();
+const dominantColorCache = new Map<string, DominantColor | null>();
+
+export function getCachedDominantColor(src: string): DominantColor | null | undefined {
+  return dominantColorCache.has(src) ? (dominantColorCache.get(src) ?? null) : undefined;
+}
+
+export function setCachedDominantColor(src: string, value: DominantColor | null): void {
+  if (!src) return;
+  dominantColorCache.set(src, value);
+}
 
 export function clearDominantColorCache(): void {
   dominantColorCache.clear();
 }
 
 /**
- * Estrae il colore dominante (HSL) da un'immagine usando un canvas ridimensionato
- * con cache per URL e fallback sicuro in caso di CORS o errori di caricamento.
+ * Estrae il colore dominante (RGB + HSL + hex) sul main thread (fallback sicuro).
  */
-export async function extractDominantColor(src: string, useCrossOrigin = true): Promise<HslColor | null> {
+export async function extractDominantColorMainThread(
+  src: string,
+  useCrossOrigin = true,
+): Promise<DominantColor | null> {
   if (!src) return null;
   if (dominantColorCache.has(src)) {
     return dominantColorCache.get(src) ?? null;
@@ -63,7 +118,7 @@ export async function extractDominantColor(src: string, useCrossOrigin = true): 
     return null;
   }
 
-  const result = await new Promise<HslColor | null>((resolve) => {
+  const result = await new Promise<DominantColor | null>((resolve) => {
     const img = new Image();
     if (useCrossOrigin && !src.startsWith('blob:') && !src.startsWith('data:')) {
       img.crossOrigin = 'anonymous';
@@ -82,32 +137,7 @@ export async function extractDominantColor(src: string, useCrossOrigin = true): 
         }
         ctx.drawImage(img, 0, 0, w, h);
         const data = ctx.getImageData(0, 0, w, h).data;
-
-        let sumR = 0;
-        let sumG = 0;
-        let sumB = 0;
-        let weightSum = 0;
-
-        for (let i = 0; i < data.length; i += 4) {
-          const a = data[i + 3] ?? 0;
-          if (a < 128) continue;
-          const r = data[i] ?? 0;
-          const g = data[i + 1] ?? 0;
-          const b = data[i + 2] ?? 0;
-          const hsl = rgbToHsl(r, g, b);
-          // Favorisce pixel moderatamente saturi e né troppo scuri né troppo chiari
-          const weight = 0.25 + hsl.s * (1 - Math.abs(hsl.l - 0.5) * 1.4);
-          sumR += r * weight;
-          sumG += g * weight;
-          sumB += b * weight;
-          weightSum += weight;
-        }
-
-        if (weightSum <= 0) {
-          resolve(null);
-          return;
-        }
-        resolve(rgbToHsl(sumR / weightSum, sumG / weightSum, sumB / weightSum));
+        resolve(computeDominantColorFromPixels(data));
       } catch {
         // Canvas tainted (CORS bloccato)
         resolve(null);
@@ -119,4 +149,98 @@ export async function extractDominantColor(src: string, useCrossOrigin = true): 
 
   dominantColorCache.set(src, result);
   return result;
+}
+
+export async function extractDominantColorInfo(
+  src: string,
+  useCrossOrigin = true,
+): Promise<DominantColor | null> {
+  return extractDominantColorMainThread(src, useCrossOrigin);
+}
+
+/**
+ * Estrae il colore dominante (HSL) da un'immagine usando un canvas ridimensionato
+ * con cache per URL e fallback sicuro in caso di CORS o errori di caricamento.
+ */
+export async function extractDominantColor(
+  src: string,
+  useCrossOrigin = true,
+): Promise<HslColor | null> {
+  const info = await extractDominantColorMainThread(src, useCrossOrigin);
+  if (!info) return null;
+  return { h: info.h, s: info.s, l: info.l };
+}
+
+/**
+ * Costruisce una griglia cols × rows di colori hex a partire dalla mappa slotId -> hex.
+ */
+export function buildAmbientColorGrid(
+  slotIds: string[],
+  cols: number,
+  rows: number,
+  colorBySlotId: Record<string, string | null | undefined>,
+  fallbackHex = '#101012',
+): string[] {
+  const safeCols = Math.max(1, Math.floor(cols));
+  const safeRows = Math.max(1, Math.floor(rows));
+  const total = safeCols * safeRows;
+  const grid = new Array<string>(total);
+  for (let i = 0; i < total; i++) {
+    const slotId = slotIds[i];
+    const color = slotId ? colorBySlotId[slotId] : undefined;
+    grid[i] = color && /^#[0-9a-f]{6}$/i.test(color) ? color : fallbackHex;
+  }
+  return grid;
+}
+
+/**
+ * Fallback CSS puro (senza canvas) per lo sfondo ambient blur: combina i colori
+ * dominanti nelle rispettive posizioni usando radial-gradient multipli.
+ */
+export function buildAmbientCssBackground(
+  colors: string[],
+  cols: number,
+  rows: number,
+  fallbackHex = '#101012',
+): string {
+  const safeCols = Math.max(1, Math.floor(cols));
+  const safeRows = Math.max(1, Math.floor(rows));
+  const maxStops = 36;
+  const step = Math.max(1, Math.ceil((safeCols * safeRows) / maxStops));
+  const layers: string[] = [];
+  const radiusX = Math.max(24, Math.round(115 / Math.sqrt(safeCols)));
+  const radiusY = Math.max(24, Math.round(115 / Math.sqrt(safeRows)));
+
+  for (let i = 0; i < colors.length; i += step) {
+    const color = colors[i];
+    if (!color || color.toLowerCase() === fallbackHex.toLowerCase()) continue;
+    const col = i % safeCols;
+    const row = Math.floor(i / safeCols);
+    const xPct = safeCols === 1 ? 50 : Math.round(((col + 0.5) / safeCols) * 100);
+    const yPct = safeRows === 1 ? 50 : Math.round(((row + 0.5) / safeRows) * 100);
+    layers.push(
+      `radial-gradient(${radiusX}% ${radiusY}% at ${xPct}% ${yPct}%, ${color} 0%, transparent 100%)`,
+    );
+  }
+
+  return layers.length > 0 ? `${layers.join(', ')}, ${fallbackHex}` : fallbackHex;
+}
+
+/**
+ * Regola saturazione e luminosità di un colore hex per lo sfondo ambient blur.
+ */
+export function tuneAmbientHex(hex: string, saturationPct = 120, brightnessPct = 55): string {
+  const clean = hex.trim().replace(/^#/, '');
+  if (!/^[0-9a-f]{6}$/i.test(clean)) return hex;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const satScale = Math.max(0, Math.min(2, saturationPct / 100));
+  const briScale = Math.max(0.15, Math.min(1.5, brightnessPct / 100));
+
+  const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+  const nr = (luma + (r - luma) * satScale) * briScale;
+  const ng = (luma + (g - luma) * satScale) * briScale;
+  const nb = (luma + (b - luma) * satScale) * briScale;
+  return rgbToHex(nr, ng, nb);
 }

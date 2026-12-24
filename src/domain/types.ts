@@ -31,11 +31,17 @@ export interface BorderStyle {
   width: number;
   style: BorderLineStyle;
   color: string;
+  opacity?: number;
   radius: BorderRadius;
   radiusUnit: SizeUnit;
 }
 
-export type BackgroundType = 'solid' | 'transparent' | 'linear-gradient' | 'radial-gradient';
+export type BackgroundType =
+  | 'solid'
+  | 'transparent'
+  | 'linear-gradient'
+  | 'radial-gradient'
+  | 'ambient-blur';
 
 export interface BackgroundStyle {
   type: BackgroundType;
@@ -43,9 +49,20 @@ export interface BackgroundStyle {
   gradientFrom: string;
   gradientTo: string;
   gradientAngle: number;
+  ambientBlur?: number;
+  ambientSaturation?: number;
+  ambientBrightness?: number;
 }
 
-export type ShadowPreset = 'none' | 'soft' | 'medium' | 'dramatic' | 'inset';
+export type ShadowPreset =
+  | 'none'
+  | 'soft'
+  | 'medium'
+  | 'dramatic'
+  | 'inset'
+  | 'sharp'
+  | 'float'
+  | 'glow';
 
 export type ObjectFitMode = 'cover' | 'contain' | 'fill';
 
@@ -165,6 +182,7 @@ export interface SlotStyleOverride {
     width?: number;
     style?: BorderLineStyle;
     color?: string;
+    opacity?: number;
     radius?: Partial<BorderRadius>;
     radiusUnit?: SizeUnit;
   };
