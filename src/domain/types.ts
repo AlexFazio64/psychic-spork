@@ -49,18 +49,21 @@ export type ShadowPreset = 'none' | 'soft' | 'medium' | 'dramatic' | 'inset';
 
 export type ObjectFitMode = 'cover' | 'contain' | 'fill';
 
-export type SizingMode = 'fixed-canvas' | 'fixed-slot' | 'auto-fit';
+export type GridLayoutMode = 'auto' | 'manual';
+export type SizingMode = 'fixed-canvas' | 'fixed-slot';
+export type SlotFitMode = 'keep-ratio' | 'fill';
 export type LastRowAlign = 'start' | 'center' | 'end';
 
 export interface GridConfig {
+  layoutMode: GridLayoutMode;
   sizingMode: SizingMode;
+  slotFit: SlotFitMode;
   columns: number;
   rows: number;
   canvasWidth: number;
   canvasHeight: number;
   slotWidth: number;
   slotHeight: number;
-  targetAspectRatio: string;
   slotAspectRatio: string;
   lastRowAlign: LastRowAlign;
 }
@@ -420,14 +423,15 @@ export function createDefaultGlobalStyle(): GlobalStyle {
 
 export function createDefaultGrid(): GridConfig {
   return {
-    sizingMode: 'auto-fit',
+    layoutMode: 'auto',
+    sizingMode: 'fixed-canvas',
+    slotFit: 'keep-ratio',
     columns: 4,
     rows: 2,
     canvasWidth: 2560,
     canvasHeight: 1440,
     slotWidth: 400,
     slotHeight: 600,
-    targetAspectRatio: '16:9',
     slotAspectRatio: '2:3',
     lastRowAlign: 'start',
   };
