@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Film, SkipForward } from 'lucide-react';
 import { buildTmdbImageUrl } from '../api/tmdb.ts';
 import { ensureGoogleFontsLoaded } from '../domain/fonts.ts';
@@ -76,6 +76,54 @@ function getPreviewImageSrc(
     return buildTmdbImageUrl(img.filePath, size);
   }
   return img.url || null;
+}
+
+function PosterImage({
+  src,
+  fallbackSrc,
+  alt,
+  isLocal,
+  interactive,
+  style,
+}: {
+  src: string;
+  fallbackSrc?: string | null;
+  alt: string;
+  isLocal: boolean;
+  interactive: boolean;
+  style: React.CSSProperties;
+}) {
+  // 0: src (CORS), 1: fallbackSrc (CORS), 2: src (no-CORS, solo preview per cache legacy avvelenata)
+  const [stage, setStage] = useState(0);
+
+  useEffect(() => {
+    setStage(0);
+  }, [src, fallbackSrc]);
+
+  const effectiveSrc = stage === 1 && fallbackSrc ? fallbackSrc : src;
+  const useCrossOrigin = !isLocal && !(interactive && stage === 2);
+
+  return (
+    <img
+      className="collage-img"
+      src={effectiveSrc}
+      alt={alt}
+      decoding="async"
+      crossOrigin={useCrossOrigin ? 'anonymous' : undefined}
+      style={style}
+      onError={() => {
+        if (stage === 0) {
+          if (fallbackSrc && fallbackSrc !== src) {
+            setStage(1);
+          } else if (interactive && !isLocal) {
+            setStage(2);
+          }
+        } else if (stage === 1 && interactive && !isLocal) {
+          setStage(2);
+        }
+      }}
+    />
+  );
 }
 
 const CollageRendererInner = React.forwardRef<HTMLDivElement, CollageRendererProps>(
@@ -369,12 +417,17 @@ const CollageRendererInner = React.forwardRef<HTMLDivElement, CollageRendererPro
                   >
                     <div className="collage-img-wrap">
                       {imgSrc ? (
-                        <img
-                          className="collage-img"
+                        <PosterImage
                           src={imgSrc}
+                          fallbackSrc={
+                            !overrideUrls && item.image?.kind === 'tmdb' && item.image.filePath
+                              ? item.image.previewUrl ||
+                                buildTmdbImageUrl(item.image.filePath, 'w780')
+                              : null
+                          }
                           alt={captionTitle || 'Locandina film'}
-                          decoding="async"
-                          crossOrigin={item.image?.kind === 'local' ? undefined : 'anonymous'}
+                          isLocal={item.image?.kind === 'local'}
+                          interactive={interactive}
                           style={{
                             objectFit: resolved.objectFit,
                             objectPosition: resolved.objectPosition,

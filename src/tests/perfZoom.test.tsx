@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { CollageRenderer } from '../components/CollageRenderer.tsx';
 import { selectPreviewTmdbSize } from '../domain/images.ts';
@@ -94,6 +94,47 @@ describe('perfZoom (Phase A & B)', () => {
     expect(container.querySelector('img.collage-img')?.getAttribute('src')).toBe(
       'https://image.tmdb.org/t/p/original/abc.jpg',
     );
+  });
+
+  it('falls back to w780 and then no-CORS in interactive preview on load error (#40)', () => {
+    const project = createDefaultProject('Fallback Test');
+    project.grid.layoutMode = 'manual';
+    project.grid.columns = 11;
+    project.grid.rows = 9;
+    project.grid.sizingMode = 'fixed-canvas';
+    project.grid.canvasWidth = 1080;
+    project.grid.canvasHeight = 1920;
+    project.items = [makeTmdbSlot('s1', '/resurrection.jpg')];
+
+    const metrics = computeGridMetrics(project.grid, project.globalStyle, 99, project.items);
+    const settings = createDefaultSettings();
+    settings.previewQuality = 'balanced';
+
+    const { container } = render(
+      <CollageRenderer
+        project={project}
+        metrics={metrics}
+        settings={settings}
+        localAssetUrls={{}}
+        scopeId="fallback-preview"
+        interactive
+      />,
+    );
+
+    const img = container.querySelector('img.collage-img') as HTMLImageElement;
+    const initialSrc = img.getAttribute('src');
+    expect(initialSrc).toMatch(/\/t\/p\/(w185|w342)\/resurrection\.jpg$/);
+    expect(img.getAttribute('crossorigin')).toBe('anonymous');
+
+    // First error -> fallback to w780 with crossOrigin=anonymous
+    fireEvent.error(img);
+    expect(img.getAttribute('src')).toBe('https://image.tmdb.org/t/p/w780/resurrection.jpg');
+    expect(img.getAttribute('crossorigin')).toBe('anonymous');
+
+    // Second error -> retry initial src without crossOrigin (handles stale no-CORS cache)
+    fireEvent.error(img);
+    expect(img.getAttribute('src')).toBe(initialSrc);
+    expect(img.getAttribute('crossorigin')).toBeNull();
   });
 
   it('exports CollageRenderer wrapped in React.memo', () => {

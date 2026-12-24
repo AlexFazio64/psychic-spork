@@ -621,7 +621,11 @@ export function LeftSidebar({
                   <div key={cand.id} className="result-card">
                     <div className="result-thumb">
                       {cand.posterPath ? (
-                        <img src={buildTmdbImageUrl(cand.posterPath, 'w342')} alt={cand.title} />
+                        <img
+                          src={buildTmdbImageUrl(cand.posterPath, 'w342')}
+                          alt={cand.title}
+                          crossOrigin="anonymous"
+                        />
                       ) : (
                         <ImageIcon size={20} />
                       )}
@@ -875,7 +879,15 @@ export function LeftSidebar({
                           openImagePickerForSlot(slot.slotId, preferredPickerTab);
                         }}
                       >
-                        {thumb ? <img src={thumb} alt={title} /> : <ImageIcon size={20} />}
+                        {thumb ? (
+                          <img
+                            src={thumb}
+                            alt={title}
+                            crossOrigin={slot.image?.kind === 'local' ? undefined : 'anonymous'}
+                          />
+                        ) : (
+                          <ImageIcon size={20} />
+                        )}
                       </button>
 
                       <div className="slot-item-info">
