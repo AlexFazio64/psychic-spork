@@ -171,11 +171,30 @@ export function selectPreviewTmdbSize(
   slotWidthPx: number,
   previewQuality: 'balanced' | 'original',
   devicePixelRatio = 1,
+  options?: { effectiveScale?: number; totalSlots?: number },
 ): TmdbPreviewSize {
-  if (previewQuality === 'original') return 'original';
   const dpr =
     Number.isFinite(devicePixelRatio) && devicePixelRatio > 0 ? Math.min(2, devicePixelRatio) : 1;
-  const targetPx = Math.max(0, slotWidthPx) * dpr;
+
+  if (!options) {
+    if (previewQuality === 'original') return 'original';
+    const targetPx = Math.max(0, slotWidthPx) * dpr;
+    if (targetPx <= 185) return 'w185';
+    if (targetPx <= 342) return 'w342';
+    if (targetPx <= 500) return 'w500';
+    return 'w780';
+  }
+
+  const scale = Math.max(0.05, options.effectiveScale ?? 1);
+  const totalSlots = options.totalSlots ?? 1;
+  const targetPx = Math.max(0, slotWidthPx) * scale * dpr;
+
+  if (previewQuality === 'original') {
+    if (totalSlots >= 24 && targetPx <= 342) return 'w342';
+    if (totalSlots >= 24 && targetPx <= 780) return 'w780';
+    return 'original';
+  }
+
   if (targetPx <= 185) return 'w185';
   if (targetPx <= 342) return 'w342';
   if (targetPx <= 500) return 'w500';

@@ -205,7 +205,7 @@ export function buildAmbientCssBackground(
 ): string {
   const safeCols = Math.max(1, Math.floor(cols));
   const safeRows = Math.max(1, Math.floor(rows));
-  const maxStops = 36;
+  const maxStops = 9;
   const step = Math.max(1, Math.ceil((safeCols * safeRows) / maxStops));
   const layers: string[] = [];
   const radiusX = Math.max(24, Math.round(115 / Math.sqrt(safeCols)));
