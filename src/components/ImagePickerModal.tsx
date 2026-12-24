@@ -427,7 +427,12 @@ export function ImagePickerModal() {
                         onClick={() => handleSelectTmdbImage(img)}
                       >
                         <div className={`picker-img-box ${img.aspectRatio > 1.2 ? 'wide' : ''}`}>
-                          <img src={img.thumbUrl} alt={`${img.aspectRatioLabel} ${img.language ?? 'textless'}`} loading="lazy" />
+                          <img
+                            src={img.thumbUrl}
+                            alt={`${img.aspectRatioLabel} ${img.language ?? 'textless'}`}
+                            loading="lazy"
+                            crossOrigin="anonymous"
+                          />
                         </div>
                         <div className="picker-meta">
                           <span>{img.width}×{img.height}</span>
@@ -617,7 +622,12 @@ export function ImagePickerModal() {
                       >
                         <div className={`picker-img-box ${opt.image.aspectRatio > 1.2 ? 'wide' : ''}`}>
                           {thumbUrl ? (
-                            <img src={thumbUrl} alt={opt.label} loading="lazy" />
+                            <img
+                              src={thumbUrl}
+                              alt={opt.label}
+                              loading="lazy"
+                              crossOrigin={opt.image.kind === 'local' ? undefined : 'anonymous'}
+                            />
                           ) : (
                             <ImageIcon size={24} />
                           )}
