@@ -15,6 +15,7 @@ import {
   RotateCcw,
   Search,
   Shuffle,
+  SlidersHorizontal,
   Trash2,
   Undo2,
   Upload,
@@ -83,6 +84,7 @@ export function LeftSidebar({
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [listFilter, setListFilter] = useState<SlotFilterOptions>(() => createDefaultSlotFilter());
+  const [filterModalOpen, setFilterModalOpen] = useState(false);
   const [sortKey, setSortKey] = useState<SlotSortKey>('release-year');
   const [sortDir, setSortDir] = useState<SlotSortDirection>('asc');
   const [sortingBusy, setSortingBusy] = useState(false);
@@ -96,6 +98,7 @@ export function LeftSidebar({
 
   const panelBodyRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const filterDialogRef = useRef<HTMLDialogElement>(null);
   const activeDragRef = useRef<PointerDragState | null>(null);
   const autoScrollRafRef = useRef<number | null>(null);
   const lastHandledScrollNonceRef = useRef(0);
@@ -116,10 +119,28 @@ export function LeftSidebar({
   }, [state.project.items]);
 
   const filterActive = useMemo(() => isSlotFilterActive(listFilter), [listFilter]);
+  const activeFilterCount = useMemo(() => {
+    let count = 0;
+    if (listFilter.query.trim().length > 0) count++;
+    if (listFilter.status !== 'all') count++;
+    if (listFilter.override !== 'all') count++;
+    if (listFilter.imageKind !== 'all') count++;
+    return count;
+  }, [listFilter]);
   const filteredSlots = useMemo(
     () => filterSlots(state.project.items, listFilter),
     [state.project.items, listFilter],
   );
+
+  useEffect(() => {
+    const dialog = filterDialogRef.current;
+    if (!dialog) return;
+    if (filterModalOpen && !dialog.open) {
+      dialog.showModal();
+    } else if (!filterModalOpen && dialog.open) {
+      dialog.close();
+    }
+  }, [filterModalOpen]);
 
   // Auto-scroll to the selected slot when returning to the Lista tab (#18)
   useEffect(() => {
@@ -644,11 +665,23 @@ export function LeftSidebar({
         {tab === 'list' && (
           <>
             <div className="inline-row" style={{ justifyContent: 'space-between', gap: 8 }}>
-              <span className="stat-sub">
-                {filterActive
-                  ? `${filteredSlots.length} di ${state.project.items.length} slot`
-                  : 'Usa la maniglia o ↑↓ per riordinare'}
-              </span>
+              {state.project.items.length > 0 ? (
+                <button
+                  type="button"
+                  className={`btn btn-sm ${filterActive ? 'btn-active' : ''}`}
+                  aria-haspopup="dialog"
+                  aria-expanded={filterModalOpen}
+                  onClick={() => setFilterModalOpen(true)}
+                >
+                  <SlidersHorizontal size={13} />
+                  <span>Filtri</span>
+                  {activeFilterCount > 0 && (
+                    <span className="tab-badge warn">{activeFilterCount}</span>
+                  )}
+                </button>
+              ) : (
+                <span />
+              )}
               <button
                 className="btn btn-sm"
                 onClick={() => addPlaceholderSlot('Placeholder', 'placeholder')}
@@ -721,83 +754,19 @@ export function LeftSidebar({
               </div>
             )}
 
-            {state.project.items.length > 0 && (
-              <div className="slot-filter-bar" role="search" aria-label="Filtri lista slot">
-                <input
-                  className="input"
-                  type="search"
-                  aria-label="Filtra slot per titolo"
-                  placeholder="Filtra per titolo, anno, #…"
-                  value={listFilter.query}
-                  onChange={(e) =>
-                    setListFilter((prev) => ({ ...prev, query: e.target.value }))
-                  }
-                />
-                <div className="slot-filter-row">
-                  <select
-                    className="select"
-                    aria-label="Filtra per stato slot"
-                    value={listFilter.status}
-                    onChange={(e) =>
-                      setListFilter((prev) => ({
-                        ...prev,
-                        status: e.target.value as SlotStatusFilter,
-                      }))
-                    }
-                  >
-                    <option value="all">Tutti gli stati</option>
-                    <option value="confirmed">Confermati</option>
-                    <option value="placeholder">Placeholder</option>
-                    <option value="manual">Manuali</option>
-                    <option value="skipped">Saltati</option>
-                    <option value="not_found">Non trovati</option>
-                  </select>
-                  <select
-                    className="select"
-                    aria-label="Filtra per override stile"
-                    value={listFilter.override}
-                    onChange={(e) =>
-                      setListFilter((prev) => ({
-                        ...prev,
-                        override: e.target.value as SlotOverrideFilter,
-                      }))
-                    }
-                  >
-                    <option value="all">Stile: tutti</option>
-                    <option value="with_override">Con override</option>
-                    <option value="without_override">Senza override</option>
-                  </select>
-                  <select
-                    className="select"
-                    aria-label="Filtra per fonte immagine"
-                    value={listFilter.imageKind}
-                    onChange={(e) =>
-                      setListFilter((prev) => ({
-                        ...prev,
-                        imageKind: e.target.value as SlotImageFilter,
-                      }))
-                    }
-                  >
-                    <option value="all">Immagine: tutte</option>
-                    <option value="tmdb">TMDB</option>
-                    <option value="local">Locale</option>
-                    <option value="remote">URL</option>
-                    <option value="missing">Senza immagine</option>
-                  </select>
-                </div>
-                {filterActive && (
-                  <div className="inline-row" style={{ justifyContent: 'space-between', gap: 6 }}>
-                    <span className="stat-sub">Riordino disattivato durante il filtro</span>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      onClick={() => setListFilter(createDefaultSlotFilter())}
-                    >
-                      <RotateCcw size={12} />
-                      <span>Reset filtri</span>
-                    </button>
-                  </div>
-                )}
+            {filterActive && state.project.items.length > 0 && (
+              <div className="inline-row slot-filter-summary" role="status">
+                <span className="stat-sub">
+                  {filteredSlots.length} di {state.project.items.length} slot · riordino disattivato
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setListFilter(createDefaultSlotFilter())}
+                >
+                  <RotateCcw size={12} />
+                  <span>Reset filtri</span>
+                </button>
               </div>
             )}
 
@@ -1006,6 +975,129 @@ export function LeftSidebar({
           <TmdbAttribution />
         </div>
       </div>
+
+      <dialog
+        ref={filterDialogRef}
+        className="modal-dialog compact"
+        aria-label="Filtri lista slot"
+        onClose={() => setFilterModalOpen(false)}
+      >
+        <div className="modal-inner">
+          <div className="modal-header">
+            <h2>Filtri lista slot</h2>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setFilterModalOpen(false)}
+            >
+              Chiudi
+            </button>
+          </div>
+          <div className="modal-body scroller">
+            <label className="field">
+              <span className="field-label">Ricerca testuale</span>
+              <input
+                className="input"
+                type="search"
+                aria-label="Filtra slot per titolo"
+                placeholder="Titolo, titolo originale, anno o #indice…"
+                value={listFilter.query}
+                onChange={(e) =>
+                  setListFilter((prev) => ({ ...prev, query: e.target.value }))
+                }
+              />
+            </label>
+
+            <label className="field">
+              <span className="field-label">Stato slot</span>
+              <select
+                className="select"
+                aria-label="Filtra per stato slot"
+                value={listFilter.status}
+                onChange={(e) =>
+                  setListFilter((prev) => ({
+                    ...prev,
+                    status: e.target.value as SlotStatusFilter,
+                  }))
+                }
+              >
+                <option value="all">Tutti gli stati</option>
+                <option value="confirmed">Confermati</option>
+                <option value="placeholder">Placeholder</option>
+                <option value="manual">Manuali</option>
+                <option value="skipped">Saltati</option>
+                <option value="not_found">Non trovati</option>
+              </select>
+            </label>
+
+            <label className="field">
+              <span className="field-label">Override stile / CSS</span>
+              <select
+                className="select"
+                aria-label="Filtra per override stile"
+                value={listFilter.override}
+                onChange={(e) =>
+                  setListFilter((prev) => ({
+                    ...prev,
+                    override: e.target.value as SlotOverrideFilter,
+                  }))
+                }
+              >
+                <option value="all">Tutti gli slot</option>
+                <option value="with_override">Con override</option>
+                <option value="without_override">Senza override</option>
+              </select>
+            </label>
+
+            <label className="field">
+              <span className="field-label">Fonte immagine</span>
+              <select
+                className="select"
+                aria-label="Filtra per fonte immagine"
+                value={listFilter.imageKind}
+                onChange={(e) =>
+                  setListFilter((prev) => ({
+                    ...prev,
+                    imageKind: e.target.value as SlotImageFilter,
+                  }))
+                }
+              >
+                <option value="all">Tutte le fonti</option>
+                <option value="tmdb">TMDB</option>
+                <option value="local">File locale</option>
+                <option value="remote">URL pubblico</option>
+                <option value="missing">Senza immagine</option>
+              </select>
+            </label>
+
+            <div className="notice info" style={{ fontSize: 12 }}>
+              <span>
+                Mostrati <strong>{filteredSlots.length}</strong> di{' '}
+                <strong>{state.project.items.length}</strong> slot.
+                {filterActive ? ' Il riordino è disattivato mentre un filtro è attivo.' : ''}
+              </span>
+            </div>
+          </div>
+          <div className="modal-footer">
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={!filterActive}
+              onClick={() => setListFilter(createDefaultSlotFilter())}
+            >
+              <RotateCcw size={13} />
+              <span>Azzera filtri</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setFilterModalOpen(false)}
+            >
+              Applica
+            </button>
+          </div>
+        </div>
+      </dialog>
     </aside>
   );
 }

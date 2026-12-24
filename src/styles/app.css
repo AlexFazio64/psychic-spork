@@ -742,6 +742,21 @@ html.is-reordering-slots * {
   cursor: not-allowed;
 }
 
+.btn-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.slot-filter-summary {
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(224, 163, 59, 0.35);
+  background: var(--accent-soft);
+}
+
 .slot-list {
   display: flex;
   flex-direction: column;

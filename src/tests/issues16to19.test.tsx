@@ -109,14 +109,18 @@ describe('Issues #16–#19 UI integration', () => {
     fireEvent.click(screen.getByRole('button', { name: /Slot vuoto/i }));
     fireEvent.click(screen.getByRole('button', { name: /Slot vuoto/i }));
 
-    // Filter input should be present
+    // Open Filtri modal (#31)
+    fireEvent.click(screen.getByRole('button', { name: /Filtri/i }));
+
+    // Filter input should be present inside the modal
     const filterInput = screen.getByRole('searchbox', { name: /Filtra slot per titolo/i });
     fireEvent.change(filterInput, { target: { value: '#1' } });
-    expect(screen.getByText('1 di 2 slot')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Applica' }));
+    expect(screen.getByText(/1 di 2 slot/i)).toBeTruthy();
 
-    // Reset filters
+    // Reset filters from the compact status strip
     fireEvent.click(screen.getByRole('button', { name: /Reset filtri/i }));
-    expect(screen.queryByText('1 di 2 slot')).toBeNull();
+    expect(screen.queryByText(/1 di 2 slot/i)).toBeNull();
 
     // Click thumbnail on first slot to open ImagePickerModal -> Placeholder tab
     const changeBtns = screen.getAllByRole('button', { name: /Cambia locandina di/i });
