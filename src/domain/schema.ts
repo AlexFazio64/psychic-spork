@@ -200,18 +200,66 @@ const captionStyleOverrideSchema = z.preprocess(
   baseCaptionStyleSchema.partial().optional(),
 );
 
-const gridConfigSchema = z.object({
-  sizingMode: z.enum(['fixed-canvas', 'fixed-slot', 'auto-fit']),
+function migrateGridInput(input: unknown): unknown {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    return input;
+  }
+  const src = input as Record<string, unknown>;
+  const defaults = createDefaultGrid();
+  const rawSizing = src.sizingMode;
+
+  let layoutMode: 'auto' | 'manual' =
+    src.layoutMode === 'auto' || src.layoutMode === 'manual' ? src.layoutMode : defaults.layoutMode;
+  let sizingMode: 'fixed-canvas' | 'fixed-slot' =
+    rawSizing === 'fixed-slot' ? 'fixed-slot' : 'fixed-canvas';
+  let slotFit: 'keep-ratio' | 'fill' =
+    src.slotFit === 'keep-ratio' || src.slotFit === 'fill' ? src.slotFit : defaults.slotFit;
+
+  // Migrazione legacy: il vecchio sizingMode='auto-fit' equivale a layoutMode='auto' + fixed-canvas + keep-ratio
+  if (rawSizing === 'auto-fit') {
+    layoutMode = 'auto';
+    sizingMode = 'fixed-canvas';
+    slotFit = 'keep-ratio';
+  } else if (src.layoutMode === undefined) {
+    if (rawSizing === 'fixed-canvas') {
+      layoutMode = 'manual';
+      slotFit = src.slotFit === 'keep-ratio' ? 'keep-ratio' : 'fill';
+    } else if (rawSizing === 'fixed-slot') {
+      layoutMode = 'manual';
+      slotFit = 'keep-ratio';
+    }
+  }
+
+  return {
+    layoutMode,
+    sizingMode,
+    slotFit,
+    columns: src.columns ?? defaults.columns,
+    rows: src.rows ?? defaults.rows,
+    canvasWidth: src.canvasWidth ?? defaults.canvasWidth,
+    canvasHeight: src.canvasHeight ?? defaults.canvasHeight,
+    slotWidth: src.slotWidth ?? defaults.slotWidth,
+    slotHeight: src.slotHeight ?? defaults.slotHeight,
+    slotAspectRatio: src.slotAspectRatio ?? defaults.slotAspectRatio,
+    lastRowAlign: src.lastRowAlign ?? defaults.lastRowAlign,
+  };
+}
+
+const baseGridConfigSchema = z.object({
+  layoutMode: z.enum(['auto', 'manual']),
+  sizingMode: z.enum(['fixed-canvas', 'fixed-slot']),
+  slotFit: z.enum(['keep-ratio', 'fill']),
   columns: z.number().int().min(1).max(40),
   rows: z.number().int().min(1).max(40),
   canvasWidth: z.number().finite().min(100).max(16384),
   canvasHeight: z.number().finite().min(100).max(16384),
   slotWidth: z.number().finite().min(40).max(8192),
   slotHeight: z.number().finite().min(40).max(8192),
-  targetAspectRatio: z.string().min(1).max(32),
   slotAspectRatio: z.string().min(1).max(32),
   lastRowAlign: z.enum(['start', 'center', 'end']).default('start'),
 });
+
+const gridConfigSchema = z.preprocess(migrateGridInput, baseGridConfigSchema);
 
 const yearBadgeSchema = z.object({
   enabled: z.boolean(),

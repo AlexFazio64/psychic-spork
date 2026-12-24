@@ -362,8 +362,8 @@ export async function renderCollageCanvas2D(
     metrics.gapXPx,
     project.grid.lastRowAlign ?? 'start',
   );
-  const padL = metrics.outerPaddingPx.left;
-  const padT = metrics.outerPaddingPx.top;
+  const padL = metrics.outerPaddingPx.left + metrics.gridOffsetX;
+  const padT = metrics.outerPaddingPx.top + metrics.gridOffsetY;
 
   for (let i = 0; i < visibleItems.length; i++) {
     const item = visibleItems[i];

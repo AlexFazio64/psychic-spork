@@ -4,7 +4,12 @@ import {
   computeGridMetrics,
   parseAspectRatio,
 } from '../domain/layout.ts';
-import { createDefaultGlobalStyle, createDefaultGrid } from '../domain/types.ts';
+import { parseProjectJson } from '../domain/schema.ts';
+import {
+  createDefaultGlobalStyle,
+  createDefaultGrid,
+  createDefaultProject,
+} from '../domain/types.ts';
 
 describe('layout domain', () => {
   it('parses aspect ratio strings', () => {
@@ -22,6 +27,7 @@ describe('layout domain', () => {
   it('calculates fixed-slot total canvas dimensions accurately', () => {
     const grid = {
       ...createDefaultGrid(),
+      layoutMode: 'manual' as const,
       sizingMode: 'fixed-slot' as const,
       columns: 3,
       rows: 2,
@@ -51,6 +57,7 @@ describe('layout domain', () => {
   it('resolves percentage outerPadding and gap accurately in fixed-slot mode', () => {
     const grid = {
       ...createDefaultGrid(),
+      layoutMode: 'manual' as const,
       sizingMode: 'fixed-slot' as const,
       columns: 2,
       rows: 2,
@@ -76,10 +83,40 @@ describe('layout domain', () => {
     expect(metrics.canvasHeight).toBe(120 + 2 * 600 + 30);
   });
 
-  it('resolves percentage spacing cleanly in fixed-canvas mode without NaN or overflow', () => {
+  it('guarantees exact canvasWidth x canvasHeight in fixed-canvas + keep-ratio mode (#14)', () => {
     const grid = {
       ...createDefaultGrid(),
+      layoutMode: 'auto' as const,
       sizingMode: 'fixed-canvas' as const,
+      slotFit: 'keep-ratio' as const,
+      canvasWidth: 1080,
+      canvasHeight: 1920,
+      slotAspectRatio: '2:3',
+    };
+    const style = {
+      ...createDefaultGlobalStyle(),
+      outerPadding: { top: 10, right: 10, bottom: 10, left: 10 },
+      outerPaddingUnit: 'px' as const,
+      gapX: 10,
+      gapY: 10,
+      gapUnit: 'px' as const,
+    };
+
+    const metrics = computeGridMetrics(grid, style, 99);
+    expect(metrics.canvasWidth).toBe(1080);
+    expect(metrics.canvasHeight).toBe(1920);
+    expect(metrics.cols * metrics.rows).toBeGreaterThanOrEqual(99);
+    expect(metrics.slotAspectRatio).toBeCloseTo(2 / 3, 1);
+    expect(metrics.gridOffsetX).toBeGreaterThanOrEqual(0);
+    expect(metrics.gridOffsetY).toBeGreaterThanOrEqual(0);
+  });
+
+  it('resolves percentage spacing cleanly in fixed-canvas + fill mode without NaN or overflow', () => {
+    const grid = {
+      ...createDefaultGrid(),
+      layoutMode: 'manual' as const,
+      sizingMode: 'fixed-canvas' as const,
+      slotFit: 'fill' as const,
       columns: 2,
       rows: 2,
       canvasWidth: 1600,
@@ -88,6 +125,8 @@ describe('layout domain', () => {
     const style = createDefaultGlobalStyle(); // pct defaults (6% pad, 3% gap)
     const metrics = computeGridMetrics(grid, style, 4);
 
+    expect(metrics.canvasWidth).toBe(1600);
+    expect(metrics.canvasHeight).toBe(1200);
     expect(Number.isFinite(metrics.slotWidth)).toBe(true);
     expect(Number.isFinite(metrics.slotHeight)).toBe(true);
     expect(metrics.outerPaddingPx.top).toBeGreaterThan(0);
@@ -95,9 +134,10 @@ describe('layout domain', () => {
     expect(metrics.rowHeight).toBeGreaterThan(0);
   });
 
-  it('reports overflow items when grid has fewer cells than items', () => {
+  it('reports overflow items when manual grid has fewer cells than items', () => {
     const grid = {
       ...createDefaultGrid(),
+      layoutMode: 'manual' as const,
       sizingMode: 'fixed-canvas' as const,
       columns: 2,
       rows: 2,
@@ -109,8 +149,17 @@ describe('layout domain', () => {
     expect(metrics.emptySlots).toBe(0);
   });
 
-  it('keeps poster slotWidth and slotHeight invariant when % caption size or inside/outside placement changes', () => {
-    const grid = createDefaultGrid(); // auto-fit
+  it('keeps poster slotWidth and slotHeight invariant in fixed-slot mode for inside/outside captions', () => {
+    const grid = {
+      ...createDefaultGrid(),
+      layoutMode: 'manual' as const,
+      sizingMode: 'fixed-slot' as const,
+      columns: 2,
+      rows: 2,
+      slotWidth: 400,
+      slotHeight: 600,
+      slotAspectRatio: '2:3',
+    };
     const baseStyle = createDefaultGlobalStyle();
     const baseMetrics = computeGridMetrics(grid, baseStyle, 4);
 
@@ -164,5 +213,23 @@ describe('layout domain', () => {
     expect(outLarge.extraBottom).toBeGreaterThan(outSmall.extraBottom);
     expect(outLarge.rowHeight).toBe(outLarge.slotHeight + outLarge.extraBottom);
     expect(outLarge.canvasHeight).toBeGreaterThan(outSmall.canvasHeight);
+  });
+
+  it('migrates legacy sizingMode auto-fit projects cleanly (#14)', () => {
+    const project = createDefaultProject('Legacy AutoFit');
+    const legacy = JSON.parse(JSON.stringify(project));
+    legacy.grid.sizingMode = 'auto-fit';
+    legacy.grid.targetAspectRatio = '16:9';
+    delete legacy.grid.layoutMode;
+    delete legacy.grid.slotFit;
+
+    const parsed = parseProjectJson(legacy);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.project.grid.layoutMode).toBe('auto');
+      expect(parsed.project.grid.sizingMode).toBe('fixed-canvas');
+      expect(parsed.project.grid.slotFit).toBe('keep-ratio');
+      expect('targetAspectRatio' in parsed.project.grid).toBe(false);
+    }
   });
 });

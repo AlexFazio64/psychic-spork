@@ -21,11 +21,13 @@ import {
   type CaptionFontFamily,
   type CaptionFontWeight,
   type CaptionStyle,
+  type GridLayoutMode,
   type LastRowAlign,
   type ObjectFitMode,
   type ShadowPreset,
   type SizeUnit,
   type SizingMode,
+  type SlotFitMode,
   type YearBadgeFormat,
   type YearBadgePosition,
   type YearBadgeStyle,
@@ -202,51 +204,72 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
         {tab === 'grid' && (
           <>
             <section className="section">
-              <h3 className="section-title">Modalità dimensionamento</h3>
+              <h3 className="section-title">Disposizione e dimensionamento</h3>
+
               <div className="field">
-                <select
-                  className="select"
-                  aria-label="Modalità dimensionamento griglia"
-                  value={grid.sizingMode}
-                  onChange={(e) =>
-                    dispatch({
-                      type: 'UPDATE_GRID',
-                      patch: { sizingMode: e.target.value as SizingMode },
-                    })
-                  }
-                >
-                  <option value="auto-fit">Auto-fit (calcolo ottimale righe × colonne)</option>
-                  <option value="fixed-canvas">Canvas fisso (pixel totali)</option>
-                  <option value="fixed-slot">Slot fisso (pixel per singola cella)</option>
-                </select>
+                <span className="field-label">Disposizione griglia</span>
+                <div className="scope-bar" role="group" aria-label="Disposizione griglia">
+                  {(
+                    [
+                      ['auto', 'Auto (righe × colonne)'],
+                      ['manual', 'Manuale'],
+                    ] as Array<[GridLayoutMode, string]>
+                  ).map(([val, label]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      className={`scope-btn ${grid.layoutMode === val ? 'active' : ''}`}
+                      onClick={() => dispatch({ type: 'UPDATE_GRID', patch: { layoutMode: val } })}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div className="field">
-                <span className="field-label">Preset dimensioni canvas</span>
-                <select
-                  className="select"
-                  value=""
-                  onChange={(e) => {
-                    const preset = CANVAS_PRESETS.find((p) => p.label === e.target.value);
-                    if (!preset) return;
-                    dispatch({
-                      type: 'UPDATE_GRID',
-                      patch: {
-                        canvasWidth: preset.width,
-                        canvasHeight: preset.height,
-                        targetAspectRatio: preset.ratio,
-                      },
-                    });
-                  }}
-                >
-                  <option value="">Applica preset…</option>
-                  {CANVAS_PRESETS.map((p) => (
-                    <option key={p.label} value={p.label}>
-                      {p.label} — {p.width}×{p.height}
-                    </option>
+                <span className="field-label">Dimensionamento</span>
+                <div className="scope-bar" role="group" aria-label="Modalità dimensionamento griglia">
+                  {(
+                    [
+                      ['fixed-canvas', 'Canvas fisso'],
+                      ['fixed-slot', 'Slot fisso'],
+                    ] as Array<[SizingMode, string]>
+                  ).map(([val, label]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      className={`scope-btn ${grid.sizingMode === val ? 'active' : ''}`}
+                      onClick={() => dispatch({ type: 'UPDATE_GRID', patch: { sizingMode: val } })}
+                    >
+                      {label}
+                    </button>
                   ))}
-                </select>
+                </div>
               </div>
+
+              {grid.sizingMode === 'fixed-canvas' && (
+                <div className="field">
+                  <span className="field-label">Adattamento slot nel canvas</span>
+                  <div className="scope-bar" role="group" aria-label="Adattamento slot nel canvas">
+                    {(
+                      [
+                        ['keep-ratio', 'Mantieni ratio slot'],
+                        ['fill', 'Riempi canvas'],
+                      ] as Array<[SlotFitMode, string]>
+                    ).map(([val, label]) => (
+                      <button
+                        key={val}
+                        type="button"
+                        className={`scope-btn ${grid.slotFit === val ? 'active' : ''}`}
+                        onClick={() => dispatch({ type: 'UPDATE_GRID', patch: { slotFit: val } })}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="notice info" style={{ fontSize: 11.5 }}>
                 <span>
@@ -259,7 +282,7 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
                 <div className="notice warn" style={{ fontSize: 11.5 }}>
                   <span>
                     {metrics.overflowItems} slot eccedono la griglia {metrics.cols}×{metrics.rows} e
-                    non saranno visibili finché non aumenti righe/colonne o attivi Auto-fit.
+                    non saranno visibili finché non aumenti righe/colonne o attivi Auto.
                   </span>
                 </div>
               )}
@@ -300,40 +323,62 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
             <section className="section">
               <h3 className="section-title">Dimensioni</h3>
 
-              {grid.sizingMode === 'auto-fit' && (
-                <div className="row-2">
-                  <label className="field">
-                    <span className="field-label">Ratio target griglia</span>
-                    <input
-                      className="input"
-                      value={grid.targetAspectRatio}
-                      placeholder="16:9"
-                      onChange={(e) =>
+              {grid.sizingMode === 'fixed-canvas' && (
+                <>
+                  <div className="field">
+                    <span className="field-label">Preset dimensioni canvas</span>
+                    <select
+                      className="select"
+                      value=""
+                      onChange={(e) => {
+                        const preset = CANVAS_PRESETS.find((p) => p.label === e.target.value);
+                        if (!preset) return;
                         dispatch({
                           type: 'UPDATE_GRID',
-                          patch: { targetAspectRatio: e.target.value },
-                        })
+                          patch: {
+                            canvasWidth: preset.width,
+                            canvasHeight: preset.height,
+                          },
+                        });
+                      }}
+                    >
+                      <option value="">Applica preset…</option>
+                      {CANVAS_PRESETS.map((p) => (
+                        <option key={p.label} value={p.label}>
+                          {p.label} — {p.width}×{p.height}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="row-2">
+                    <NumericField
+                      label="Canvas L"
+                      value={grid.canvasWidth}
+                      min={100}
+                      max={16384}
+                      step={10}
+                      unitSuffix="px"
+                      onCommit={(canvasWidth) =>
+                        dispatch({ type: 'UPDATE_GRID', patch: { canvasWidth } })
                       }
                     />
-                  </label>
-                  <label className="field">
-                    <span className="field-label">Ratio singolo slot</span>
-                    <input
-                      className="input"
-                      value={grid.slotAspectRatio}
-                      placeholder="2:3"
-                      onChange={(e) =>
-                        dispatch({
-                          type: 'UPDATE_GRID',
-                          patch: { slotAspectRatio: e.target.value },
-                        })
+                    <NumericField
+                      label="Canvas H"
+                      value={grid.canvasHeight}
+                      min={100}
+                      max={16384}
+                      step={10}
+                      unitSuffix="px"
+                      onCommit={(canvasHeight) =>
+                        dispatch({ type: 'UPDATE_GRID', patch: { canvasHeight } })
                       }
                     />
-                  </label>
-                </div>
+                  </div>
+                </>
               )}
 
-              {grid.sizingMode !== 'auto-fit' && (
+              {grid.layoutMode === 'manual' && (
                 <div className="row-2">
                   <NumericField
                     label="Colonne"
@@ -356,32 +401,36 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
                 </div>
               )}
 
-              {grid.sizingMode !== 'fixed-slot' && (
-                <div className="row-2">
-                  <NumericField
-                    label="Canvas L"
-                    value={grid.canvasWidth}
-                    min={100}
-                    max={16384}
-                    step={10}
-                    unitSuffix="px"
-                    onCommit={(canvasWidth) =>
-                      dispatch({ type: 'UPDATE_GRID', patch: { canvasWidth } })
-                    }
-                  />
-                  <NumericField
-                    label="Canvas H"
-                    value={grid.canvasHeight}
-                    min={100}
-                    max={16384}
-                    step={10}
-                    unitSuffix="px"
-                    onCommit={(canvasHeight) =>
-                      dispatch({ type: 'UPDATE_GRID', patch: { canvasHeight } })
-                    }
-                  />
-                </div>
-              )}
+              {grid.sizingMode === 'fixed-canvas' &&
+                (grid.slotFit === 'keep-ratio' || grid.layoutMode === 'auto') && (
+                  <div className="field">
+                    <span className="field-label">Ratio singolo slot</span>
+                    <input
+                      className="input"
+                      aria-label="Ratio singolo slot"
+                      value={grid.slotAspectRatio}
+                      placeholder="2:3"
+                      onChange={(e) =>
+                        dispatch({
+                          type: 'UPDATE_GRID',
+                          patch: { slotAspectRatio: e.target.value },
+                        })
+                      }
+                    />
+                    <div className="filter-chips" style={{ marginTop: 4 }}>
+                      {['2:3', '4:5', '1:1', '16:9'].map((r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          className={`chip-btn ${grid.slotAspectRatio === r ? 'active' : ''}`}
+                          onClick={() => dispatch({ type: 'UPDATE_GRID', patch: { slotAspectRatio: r } })}
+                        >
+                          {r}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
               {grid.sizingMode === 'fixed-slot' && (
                 <>
