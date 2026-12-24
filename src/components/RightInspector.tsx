@@ -9,8 +9,6 @@ import {
   Italic,
   Paintbrush,
   RotateCcw,
-  Shuffle,
-  Undo2,
 } from 'lucide-react';
 import { GOOGLE_FONT_GROUPS } from '../domain/fonts.ts';
 import { CANVAS_PRESETS } from '../domain/layout.ts';
@@ -65,7 +63,7 @@ interface RightInspectorProps {
 }
 
 export function RightInspector({ jumpRequest }: RightInspectorProps) {
-  const { state, metrics, selectedSlot, dispatch, notify, openImagePickerForSlot } = useStudio();
+  const { state, metrics, selectedSlot, dispatch, openImagePickerForSlot } = useStudio();
   const [tab, setTab] = useState<InspectorTab>('grid');
   const [scope, setScope] = useState<'global' | 'slot'>('global');
 
@@ -297,35 +295,6 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
                   ))}
                 </div>
               </div>
-
-              {state.project.items.length > 1 && (
-                <div className="inline-row" style={{ gap: 6, flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => {
-                      dispatch({ type: 'SHUFFLE_SLOTS' });
-                      notify('Posizione degli slot mescolata. Usa "Annulla" per ripristinare.', 'info');
-                    }}
-                  >
-                    <Shuffle size={13} />
-                    <span>Mescola slot</span>
-                  </button>
-                  {state.previousItemsOrder && (
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      onClick={() => {
-                        dispatch({ type: 'UNDO_ITEMS_ORDER' });
-                        notify('Ordine precedente ripristinato.', 'info');
-                      }}
-                    >
-                      <Undo2 size={13} />
-                      <span>Annulla</span>
-                    </button>
-                  )}
-                </div>
-              )}
             </section>
 
             <section className="section">
