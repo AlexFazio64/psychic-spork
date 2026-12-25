@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Layers, LayoutGrid, SlidersHorizontal } from 'lucide-react';
+import { Layers, LayoutGrid, SlidersHorizontal, X } from 'lucide-react';
 import { CollageViewport } from './components/CollageViewport.tsx';
 import { ExportModal } from './components/ExportModal.tsx';
 import { ImagePickerModal } from './components/ImagePickerModal.tsx';
@@ -17,15 +17,28 @@ import { StudioProvider, useStudio } from './state/studioContext.tsx';
 type MobilePane = 'films' | 'preview' | 'editor';
 
 function ToastHost() {
-  const { state } = useStudio();
+  const { state, dispatch } = useStudio();
   if (!state.toast) return null;
+  const dismiss = () => dispatch({ type: 'SET_TOAST', toast: null });
   return (
     <div
       role="status"
       aria-live="polite"
-      className={`toast-host notice ${state.toast.tone}`}
+      className={`toast-host toast-tone-${state.toast.tone}`}
+      onClick={dismiss}
     >
-      <span>{state.toast.message}</span>
+      <span className="toast-host-text">{state.toast.message}</span>
+      <button
+        type="button"
+        className="toast-host-close"
+        aria-label="Chiudi notifica"
+        onClick={(e) => {
+          e.stopPropagation();
+          dismiss();
+        }}
+      >
+        <X size={15} />
+      </button>
     </div>
   );
 }
