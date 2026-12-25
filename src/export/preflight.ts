@@ -1,3 +1,4 @@
+import { ensureCorsImageUrl } from '../api/tmdb.ts';
 import type { AppSettings, CorsStatus, Project, SlotItem } from '../domain/types.ts';
 import {
   getCachedImageBlob,
@@ -35,11 +36,20 @@ function getSlotLabel(item: SlotItem): string {
   return item.tmdb?.title || item.rawQuery || item.image?.localFileName || item.slotId;
 }
 
+async function fetchCorsWithReloadRetry(rawUrl: string): Promise<Response> {
+  const targetUrl = ensureCorsImageUrl(rawUrl);
+  try {
+    return await fetch(targetUrl, { mode: 'cors', credentials: 'omit' });
+  } catch {
+    return fetch(targetUrl, { mode: 'cors', credentials: 'omit', cache: 'reload' });
+  }
+}
+
 export async function probeRemoteImageCors(
   url: string,
 ): Promise<{ status: CorsStatus; width: number; height: number; error?: string }> {
   try {
-    const response = await fetch(url, { mode: 'cors', credentials: 'omit' });
+    const response = await fetchCorsWithReloadRetry(url);
     if (!response.ok) {
       return {
         status: 'error',
@@ -132,18 +142,22 @@ export async function runExportPreflight(
       continue;
     }
 
-    const sourceUrl = item.image.url;
-    if (!sourceUrl) continue;
+    const rawSourceUrl = item.image.url;
+    if (!rawSourceUrl) continue;
+    const sourceUrl = ensureCorsImageUrl(rawSourceUrl);
 
-    // Controlla cache IndexedDB (solo per immagini TMDB o cache già salvata)
-    const cached = item.image.kind === 'tmdb' ? await getCachedImageBlob(sourceUrl) : null;
+    // Controlla cache IndexedDB (compatibile con URL legacy e URL ?cors=1)
+    const cached =
+      item.image.kind === 'tmdb'
+        ? (await getCachedImageBlob(sourceUrl)) ?? (await getCachedImageBlob(rawSourceUrl))
+        : null;
     if (cached) {
       hydratedUrls[item.slotId] = await blobToDataUrl(cached);
       continue;
     }
 
     try {
-      const response = await fetch(sourceUrl, { mode: 'cors', credentials: 'omit' });
+      const response = await fetchCorsWithReloadRetry(sourceUrl);
       if (!response.ok) {
         issues.push({
           slotId: item.slotId,

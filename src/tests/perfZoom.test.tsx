@@ -77,7 +77,7 @@ describe('perfZoom (Phase A & B)', () => {
     const img = container.querySelector('img.collage-img') as HTMLImageElement | null;
     expect(img).not.toBeNull();
     expect(img?.getAttribute('decoding')).toBe('sync');
-    expect(img?.getAttribute('src')).toMatch(/\/t\/p\/(w185|w342)\/abc\.jpg$/);
+    expect(img?.getAttribute('src')).toMatch(/\/t\/p\/(w185|w342)\/abc\.jpg\?cors=1$/);
 
     // Progressive LOD: on a 99-slot grid at low zoom, "original" uses safe w342 overview
     const originalSettings = { ...settings, previewQuality: 'original' as const };
@@ -93,7 +93,7 @@ describe('perfZoom (Phase A & B)', () => {
       />,
     );
     expect(container.querySelector('img.collage-img')?.getAttribute('src')).toBe(
-      'https://image.tmdb.org/t/p/w342/abc.jpg',
+      'https://image.tmdb.org/t/p/w342/abc.jpg?cors=1',
     );
 
     // When zoomed in close enough, "original" upgrades to the full original asset
@@ -109,11 +109,11 @@ describe('perfZoom (Phase A & B)', () => {
       />,
     );
     expect(container.querySelector('img.collage-img')?.getAttribute('src')).toBe(
-      'https://image.tmdb.org/t/p/original/abc.jpg',
+      'https://image.tmdb.org/t/p/original/abc.jpg?cors=1',
     );
   });
 
-  it('falls back to w780 and then no-CORS in interactive preview on load error (#40)', () => {
+  it('falls back to w780 and then disjoint ?nocors=1 key in interactive preview on load error (#40, #46)', () => {
     const project = createDefaultProject('Fallback Test');
     project.grid.layoutMode = 'manual';
     project.grid.columns = 11;
@@ -140,17 +140,17 @@ describe('perfZoom (Phase A & B)', () => {
 
     const img = container.querySelector('img.collage-img') as HTMLImageElement;
     const initialSrc = img.getAttribute('src');
-    expect(initialSrc).toMatch(/\/t\/p\/(w185|w342)\/resurrection\.jpg$/);
+    expect(initialSrc).toMatch(/\/t\/p\/(w185|w342)\/resurrection\.jpg\?cors=1$/);
     expect(img.getAttribute('crossorigin')).toBe('anonymous');
 
-    // First error -> fallback to w780 with crossOrigin=anonymous
+    // First error -> fallback to w780?cors=1 with crossOrigin=anonymous
     fireEvent.error(img);
-    expect(img.getAttribute('src')).toBe('https://image.tmdb.org/t/p/w780/resurrection.jpg');
+    expect(img.getAttribute('src')).toBe('https://image.tmdb.org/t/p/w780/resurrection.jpg?cors=1');
     expect(img.getAttribute('crossorigin')).toBe('anonymous');
 
-    // Second error -> retry initial src without crossOrigin (handles stale no-CORS cache)
+    // Second error -> retry with disjoint ?nocors=1 key without crossOrigin so ?cors=1 is never poisoned
     fireEvent.error(img);
-    expect(img.getAttribute('src')).toBe(initialSrc);
+    expect(img.getAttribute('src')).toMatch(/\/t\/p\/(w185|w342)\/resurrection\.jpg\?nocors=1$/);
     expect(img.getAttribute('crossorigin')).toBeNull();
   });
 

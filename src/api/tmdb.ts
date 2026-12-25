@@ -28,12 +28,14 @@ export class TmdbError extends Error {
   }
 }
 
+export { ensureCorsImageUrl, toNoCorsFallbackUrl } from '../domain/corsUrl.ts';
+
 export function buildTmdbImageUrl(
   filePath: string,
   size: 'w185' | 'w342' | 'w500' | 'w780' | 'w1280' | 'original',
 ): string {
   const clean = filePath.startsWith('/') ? filePath : `/${filePath}`;
-  return `${TMDB_IMAGE_BASE}/${size}${clean}`;
+  return `${TMDB_IMAGE_BASE}/${size}${clean}?cors=1`;
 }
 
 function buildAuthRequest(

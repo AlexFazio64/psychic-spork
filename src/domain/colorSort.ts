@@ -87,14 +87,14 @@ export function hslToSortScore(hsl: HslColor): number {
   return hsl.h + hsl.l * 0.01;
 }
 
-const dominantColorCache = new Map<string, DominantColor | null>();
+const dominantColorCache = new Map<string, DominantColor>();
 
-export function getCachedDominantColor(src: string): DominantColor | null | undefined {
-  return dominantColorCache.has(src) ? (dominantColorCache.get(src) ?? null) : undefined;
+export function getCachedDominantColor(src: string): DominantColor | undefined {
+  return dominantColorCache.get(src);
 }
 
 export function setCachedDominantColor(src: string, value: DominantColor | null): void {
-  if (!src) return;
+  if (!src || !value) return;
   dominantColorCache.set(src, value);
 }
 
@@ -102,52 +102,78 @@ export function clearDominantColorCache(): void {
   dominantColorCache.clear();
 }
 
+function drawImageToDominantColor(img: HTMLImageElement): DominantColor | null {
+  try {
+    const w = 24;
+    const h = 36;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0, w, h);
+    const data = ctx.getImageData(0, 0, w, h).data;
+    return computeDominantColorFromPixels(data);
+  } catch {
+    // Canvas tainted (CORS bloccato)
+    return null;
+  }
+}
+
 /**
  * Estrae il colore dominante (RGB + HSL + hex) sul main thread (fallback sicuro).
+ * Non memorizza mai `null` in cache così errori temporanei o cache CORS guarite possono riprovare.
  */
 export async function extractDominantColorMainThread(
   src: string,
   useCrossOrigin = true,
 ): Promise<DominantColor | null> {
   if (!src) return null;
-  if (dominantColorCache.has(src)) {
-    return dominantColorCache.get(src) ?? null;
-  }
+  const cached = dominantColorCache.get(src);
+  if (cached) return cached;
 
   if (typeof document === 'undefined' || typeof Image === 'undefined') {
     return null;
   }
 
-  const result = await new Promise<DominantColor | null>((resolve) => {
-    const img = new Image();
-    if (useCrossOrigin && !src.startsWith('blob:') && !src.startsWith('data:')) {
-      img.crossOrigin = 'anonymous';
-    }
-    img.onload = () => {
-      try {
-        const w = 24;
-        const h = 36;
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          resolve(null);
-          return;
-        }
-        ctx.drawImage(img, 0, 0, w, h);
-        const data = ctx.getImageData(0, 0, w, h).data;
-        resolve(computeDominantColorFromPixels(data));
-      } catch {
-        // Canvas tainted (CORS bloccato)
-        resolve(null);
+  const isLocal = src.startsWith('blob:') || src.startsWith('data:');
+  const loadViaImg = (url: string, cors: boolean) =>
+    new Promise<DominantColor | null>((resolve) => {
+      const img = new Image();
+      if (cors && !url.startsWith('blob:') && !url.startsWith('data:')) {
+        img.crossOrigin = 'anonymous';
       }
-    };
-    img.onerror = () => resolve(null);
-    img.src = src;
-  });
+      img.onload = () => resolve(drawImageToDominantColor(img));
+      img.onerror = () => resolve(null);
+      img.src = url;
+    });
 
-  dominantColorCache.set(src, result);
+  let result = await loadViaImg(src, useCrossOrigin && !isLocal);
+
+  if (!result && useCrossOrigin && !isLocal && typeof fetch === 'function') {
+    try {
+      const resp = await fetch(src, {
+        mode: 'cors',
+        credentials: 'omit',
+        cache: 'reload',
+      });
+      if (resp.ok) {
+        const blob = await resp.blob();
+        const objUrl = URL.createObjectURL(blob);
+        try {
+          result = await loadViaImg(objUrl, false);
+        } finally {
+          URL.revokeObjectURL(objUrl);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  if (result) {
+    dominantColorCache.set(src, result);
+  }
   return result;
 }
 

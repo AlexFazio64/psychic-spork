@@ -1,4 +1,8 @@
-import { buildTmdbImageUrl } from '../api/tmdb.ts';
+import {
+  buildTmdbImageUrl,
+  ensureCorsImageUrl,
+  toNoCorsFallbackUrl,
+} from '../api/tmdb.ts';
 import type { TmdbPreviewSize } from '../domain/images.ts';
 import type { SlotItem } from '../domain/types.ts';
 import { decodeImageBitmapOffThread } from '../workers/imageWorkerClient.ts';
@@ -136,12 +140,14 @@ function loadHtmlImage(src: string, useCrossOrigin: boolean): Promise<LoadedDraw
 }
 
 async function defaultImageLoader(
-  url: string,
+  rawUrl: string,
   options: { maxWidth?: number; fallbackUrl?: string },
 ): Promise<LoadedDrawable | null> {
-  const isLocal = url.startsWith('blob:') || url.startsWith('data:');
+  const isLocal = rawUrl.startsWith('blob:') || rawUrl.startsWith('data:');
+  const url = isLocal ? rawUrl : ensureCorsImageUrl(rawUrl);
+  const fallbackUrl = options.fallbackUrl ? ensureCorsImageUrl(options.fallbackUrl) : undefined;
 
-  // Prefer Worker ImageBitmap decode (zero-copy + off-thread)
+  // Prefer Worker ImageBitmap decode (zero-copy + off-thread, includes cache: 'reload' CORS heal)
   const decoded = await decodeImageBitmapOffThread(url, {
     maxWidth: options.maxWidth,
     useCrossOrigin: !isLocal,
@@ -154,12 +160,12 @@ async function defaultImageLoader(
     };
   }
 
-  // Fallback chain resilient to #40 (stale no-CORS cache or missing TMDB size)
+  // Fallback chain resilient to #40/#46
   const htmlCors = await loadHtmlImage(url, !isLocal);
   if (htmlCors) return htmlCors;
 
-  if (options.fallbackUrl && options.fallbackUrl !== url) {
-    const fbDecoded = await decodeImageBitmapOffThread(options.fallbackUrl, {
+  if (fallbackUrl && fallbackUrl !== url) {
+    const fbDecoded = await decodeImageBitmapOffThread(fallbackUrl, {
       maxWidth: options.maxWidth,
       useCrossOrigin: true,
     });
@@ -170,12 +176,13 @@ async function defaultImageLoader(
         height: fbDecoded.height,
       };
     }
-    const fbHtml = await loadHtmlImage(options.fallbackUrl, true);
+    const fbHtml = await loadHtmlImage(fallbackUrl, true);
     if (fbHtml) return fbHtml;
   }
 
   if (!isLocal) {
-    return loadHtmlImage(url, false);
+    // Disjoint ?nocors=1 cache key so no-CORS display fallback can NEVER poison ?cors=1
+    return loadHtmlImage(toNoCorsFallbackUrl(rawUrl), false);
   }
   return null;
 }
@@ -212,7 +219,9 @@ function resolveSlotRequest(
   if (img.kind === 'tmdb' && img.filePath) {
     const url = buildTmdbImageUrl(img.filePath, tmdbSize);
     const fallbackUrl =
-      tmdbSize !== 'w780' ? img.previewUrl || buildTmdbImageUrl(img.filePath, 'w780') : undefined;
+      tmdbSize !== 'w780'
+        ? ensureCorsImageUrl(img.previewUrl || buildTmdbImageUrl(img.filePath, 'w780'))
+        : undefined;
     return {
       key: `tmdb:${img.filePath}:${tmdbSize}`,
       url,
@@ -226,7 +235,7 @@ function resolveSlotRequest(
   if (img.url) {
     return {
       key: `remote:${img.url}:${tier}`,
-      url: img.url,
+      url: ensureCorsImageUrl(img.url),
       maxWidth: tier === 'base' ? baseMaxWidth ?? 360 : 1200,
     };
   }

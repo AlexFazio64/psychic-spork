@@ -530,7 +530,7 @@ const CollageCanvasPreviewInner = React.forwardRef<
     const brightnessPct = canvasBg.ambientBrightness ?? 55;
     const visibleItems = project.items.slice(0, metrics.totalSlots);
 
-    const entries: Array<{ slotId: string; src: string; isLocal?: boolean }> = [];
+    const entries: Array<{ slotId: string; src: string; fallbackSrc?: string; isLocal?: boolean }> = [];
     for (const item of visibleItems) {
       const img = item.image;
       if (!img) continue;
@@ -539,7 +539,11 @@ const CollageCanvasPreviewInner = React.forwardRef<
           (img.localAssetId && localAssetUrls[img.localAssetId]) || img.embeddedDataUrl || null;
         if (src) entries.push({ slotId: item.slotId, src, isLocal: true });
       } else if (img.kind === 'tmdb' && img.filePath) {
-        entries.push({ slotId: item.slotId, src: buildTmdbImageUrl(img.filePath, 'w185') });
+        entries.push({
+          slotId: item.slotId,
+          src: buildTmdbImageUrl(img.filePath, 'w185'),
+          fallbackSrc: buildTmdbImageUrl(img.filePath, 'w342'),
+        });
       } else if (img.url) {
         entries.push({ slotId: item.slotId, src: img.url });
       }

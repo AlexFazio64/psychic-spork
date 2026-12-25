@@ -5,6 +5,7 @@ import {
   TMDB_SIGNUP_URL,
   testTmdbConnection,
 } from '../api/tmdb.ts';
+import { clearDominantColorCache } from '../domain/colorSort.ts';
 import type { StorageStats, TmdbAuthType } from '../domain/types.ts';
 import { useStudio } from '../state/studioContext.tsx';
 import {
@@ -15,6 +16,7 @@ import {
   pruneUnusedLocalAssets,
 } from '../storage/indexedDb.ts';
 import { loadAllReferencedLocalAssetIds } from '../storage/localStore.ts';
+import { clearAmbientBgCache } from '../workers/imageWorkerClient.ts';
 import { NumericField } from './NumericField.tsx';
 
 interface SettingsModalProps {
@@ -79,6 +81,8 @@ export function SettingsModal({ open, initialTab = 'api', onClose }: SettingsMod
     setBusyCache(true);
     try {
       await clearApiAndImageCache();
+      clearDominantColorCache();
+      clearAmbientBgCache();
       await refreshStats();
       notify('Cache API e anteprime svuotata. Progetti, upload locali e chiave BYOK preservati.', 'ok');
     } catch {
@@ -118,6 +122,8 @@ export function SettingsModal({ open, initialTab = 'api', onClose }: SettingsMod
     setBusyCache(true);
     try {
       await clearAllIndexedDb();
+      clearDominantColorCache();
+      clearAmbientBgCache();
       resetAllLocalData();
       await refreshStats();
       onClose();

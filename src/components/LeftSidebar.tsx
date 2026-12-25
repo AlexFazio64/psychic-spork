@@ -42,6 +42,7 @@ import {
 import { createEmptySlot, type TmdbSearchCandidate } from '../domain/types.ts';
 import { useStudio } from '../state/studioContext.tsx';
 import { BatchPanel } from './BatchPanel.tsx';
+import { SafeThumbImage } from './SafeThumbImage.tsx';
 import { TmdbAttribution } from './TmdbAttribution.tsx';
 
 export type SidebarTab = 'search' | 'batch' | 'list';
@@ -463,10 +464,12 @@ export function LeftSidebar({
       } else if (sortKey === 'dominant-color') {
         notify('Analisi colore dominante delle locandine…', 'info');
         colorScores = {};
-        let skipped = 0;
-        const entries: Array<{ slotId: string; src: string; isLocal?: boolean }> = [];
+        let missingImages = 0;
+        let failedReads = 0;
+        const entries: Array<{ slotId: string; src: string; fallbackSrc?: string; isLocal?: boolean }> = [];
         for (const item of items) {
           let src: string | null = null;
+          let fallbackSrc: string | undefined;
           if (item.image?.kind === 'local') {
             src =
               (item.image.localAssetId && localAssetUrls[item.image.localAssetId]) ||
@@ -474,15 +477,21 @@ export function LeftSidebar({
               null;
           } else if (item.image?.kind === 'tmdb' && item.image.filePath) {
             src = buildTmdbImageUrl(item.image.filePath, 'w185');
+            fallbackSrc = buildTmdbImageUrl(item.image.filePath, 'w342');
           } else if (item.image?.url) {
             src = item.image.url;
           }
           if (!src) {
             colorScores[item.slotId] = null;
-            skipped++;
+            missingImages++;
             continue;
           }
-          entries.push({ slotId: item.slotId, src, isLocal: item.image?.kind === 'local' });
+          entries.push({
+            slotId: item.slotId,
+            src,
+            fallbackSrc,
+            isLocal: item.image?.kind === 'local',
+          });
         }
 
         const results = await extractDominantColorsBatch(entries, 4);
@@ -490,16 +499,24 @@ export function LeftSidebar({
           const info = results[entry.slotId];
           if (!info) {
             colorScores[entry.slotId] = null;
-            skipped++;
+            failedReads++;
           } else {
             colorScores[entry.slotId] = hslToSortScore(info);
           }
         }
-        if (skipped > 0) {
+        if (failedReads > 0) {
+          const extra = missingImages > 0 ? `, ${missingImages} slot senza immagine` : '';
           notify(
-            `Ordinato per colore (${skipped} slot senza immagine o CORS in fondo).`,
+            `Ordinato per colore (${failedReads} immagini non leggibili via CORS/rete${extra} in fondo).`,
             'warn',
           );
+        } else if (missingImages > 0) {
+          notify(
+            `Ordinato per colore (${missingImages} slot senza immagine in fondo).`,
+            'ok',
+          );
+        } else {
+          notify('Lista slot ordinata per colore dominante. Usa "Annulla" per ripristinare.', 'ok');
         }
       }
 
@@ -628,10 +645,11 @@ export function LeftSidebar({
                   <div key={cand.id} className="result-card">
                     <div className="result-thumb">
                       {cand.posterPath ? (
-                        <img
+                        <SafeThumbImage
                           src={buildTmdbImageUrl(cand.posterPath, 'w342')}
+                          fallbackSrc={buildTmdbImageUrl(cand.posterPath, 'w185')}
                           alt={cand.title}
-                          crossOrigin="anonymous"
+                          iconSize={20}
                         />
                       ) : (
                         <ImageIcon size={20} />
@@ -887,10 +905,16 @@ export function LeftSidebar({
                         }}
                       >
                         {thumb ? (
-                          <img
+                          <SafeThumbImage
                             src={thumb}
+                            fallbackSrc={
+                              slot.image?.kind === 'tmdb' && slot.image.filePath
+                                ? buildTmdbImageUrl(slot.image.filePath, 'w185')
+                                : slot.image?.previewUrl || null
+                            }
                             alt={title}
-                            crossOrigin={slot.image?.kind === 'local' ? undefined : 'anonymous'}
+                            isLocal={slot.image?.kind === 'local'}
+                            iconSize={20}
                           />
                         ) : (
                           <ImageIcon size={20} />
