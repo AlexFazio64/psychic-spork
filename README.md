@@ -16,6 +16,8 @@ Fase corrente: **PosterGrid** (React 19 + TypeScript + Vite), fruibile anche da 
 npm install
 npm run dev      # server di sviluppo
 npm run test     # unit test (Vitest)
+npx playwright install chromium   # una tantum
+npm run test:e2e # test end-to-end (Playwright, Chromium, build + vite preview)
 npm run build    # typecheck (tsc --noEmit) + build statica in dist/ (incluso .nojekyll)
 ```
 
