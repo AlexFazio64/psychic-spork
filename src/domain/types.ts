@@ -43,6 +43,13 @@ export type BackgroundType =
   | 'radial-gradient'
   | 'ambient-blur';
 
+export type DominantColorAlgorithm =
+  | 'balanced'
+  | 'vibrant'
+  | 'kmeans'
+  | 'edge'
+  | 'median-cut';
+
 export interface BackgroundStyle {
   type: BackgroundType;
   color: string;
@@ -52,6 +59,7 @@ export interface BackgroundStyle {
   ambientBlur?: number;
   ambientSaturation?: number;
   ambientBrightness?: number;
+  ambientAlgorithm?: DominantColorAlgorithm;
 }
 
 export type ShadowPreset =

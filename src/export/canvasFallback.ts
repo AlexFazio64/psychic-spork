@@ -30,7 +30,11 @@ async function buildAmbientCanvasSource(
     const src = hydratedUrls[item.slotId];
     if (src) entries.push({ slotId: item.slotId, src, isLocal: true });
   }
-  const colorResults = await extractDominantColorsBatch(entries, 4);
+  const colorResults = await extractDominantColorsBatch(
+    entries,
+    4,
+    bg.ambientAlgorithm ?? 'balanced',
+  );
   const hexMap: Record<string, string | null> = {};
   for (const [slotId, info] of Object.entries(colorResults)) {
     hexMap[slotId] = info ? info.hex : null;

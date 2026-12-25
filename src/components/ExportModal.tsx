@@ -112,7 +112,11 @@ export function ExportModal({ open, onClose }: ExportModalProps) {
             return src ? { slotId: item.slotId, src, isLocal: true } : null;
           })
           .filter((e): e is { slotId: string; src: string; isLocal: boolean } => e !== null);
-        const colorResults = await extractDominantColorsBatch(entries, 4);
+        const colorResults = await extractDominantColorsBatch(
+          entries,
+          4,
+          bg.ambientAlgorithm ?? 'balanced',
+        );
         const hexMap: Record<string, string | null> = {};
         for (const [slotId, info] of Object.entries(colorResults)) {
           hexMap[slotId] = info ? info.hex : null;

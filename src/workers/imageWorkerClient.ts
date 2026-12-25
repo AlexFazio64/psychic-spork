@@ -6,6 +6,7 @@ import {
   tuneAmbientHex,
   type DominantColor,
 } from '../domain/colorSort.ts';
+import type { DominantColorAlgorithm } from '../domain/types.ts';
 import type { ImageWorkerRequest, ImageWorkerResponse } from './imageWorker.ts';
 
 type PendingEntry = {
@@ -103,13 +104,14 @@ export async function extractDominantColorOffThread(
   rawSrc: string,
   useCrossOrigin = true,
   rawFallbackSrc?: string,
+  algorithm: DominantColorAlgorithm = 'balanced',
 ): Promise<DominantColor | null> {
   if (!rawSrc) return null;
   const src = useCrossOrigin ? ensureCorsImageUrl(rawSrc) : rawSrc;
   const fallbackSrc =
     rawFallbackSrc && useCrossOrigin ? ensureCorsImageUrl(rawFallbackSrc) : rawFallbackSrc;
 
-  const cached = getCachedDominantColor(src);
+  const cached = getCachedDominantColor(src, algorithm);
   if (cached) return cached;
 
   if (supportsImageWorker()) {
@@ -119,9 +121,10 @@ export async function extractDominantColorOffThread(
         src,
         fallbackSrc,
         useCrossOrigin,
+        algorithm,
       });
       if (result) {
-        setCachedDominantColor(src, result);
+        setCachedDominantColor(src, result, algorithm);
         return result;
       }
     } catch {
@@ -129,12 +132,12 @@ export async function extractDominantColorOffThread(
     }
   }
 
-  const primary = await extractDominantColorMainThread(src, useCrossOrigin);
+  const primary = await extractDominantColorMainThread(src, useCrossOrigin, algorithm);
   if (primary) return primary;
   if (fallbackSrc && fallbackSrc !== src) {
-    const fb = await extractDominantColorMainThread(fallbackSrc, useCrossOrigin);
+    const fb = await extractDominantColorMainThread(fallbackSrc, useCrossOrigin, algorithm);
     if (fb) {
-      setCachedDominantColor(src, fb);
+      setCachedDominantColor(src, fb, algorithm);
       return fb;
     }
   }
@@ -144,6 +147,7 @@ export async function extractDominantColorOffThread(
 export async function extractDominantColorsBatch(
   entries: Array<{ slotId: string; src: string; fallbackSrc?: string; isLocal?: boolean }>,
   concurrency = 4,
+  algorithm: DominantColorAlgorithm = 'balanced',
 ): Promise<Record<string, DominantColor | null>> {
   const out: Record<string, DominantColor | null> = {};
   if (entries.length === 0) return out;
@@ -160,6 +164,7 @@ export async function extractDominantColorsBatch(
         entry.src,
         !entry.isLocal,
         entry.fallbackSrc,
+        algorithm,
       );
     }
   });

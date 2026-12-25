@@ -10,6 +10,10 @@ import {
   Paintbrush,
   RotateCcw,
 } from 'lucide-react';
+import {
+  DOMINANT_COLOR_ALGORITHMS,
+  getDominantColorAlgorithmHint,
+} from '../domain/colorSort.ts';
 import { GOOGLE_FONT_GROUPS } from '../domain/fonts.ts';
 import { CANVAS_PRESETS } from '../domain/layout.ts';
 import { convertUnitValue, hasStyleOverride, resolveSlotStyle } from '../domain/styles.ts';
@@ -21,6 +25,7 @@ import {
   type CaptionFontFamily,
   type CaptionFontWeight,
   type CaptionStyle,
+  type DominantColorAlgorithm,
   type GridLayoutMode,
   type LastRowAlign,
   type ObjectFitMode,
@@ -644,6 +649,7 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
                         ambientBlur: globalStyle.background.ambientBlur ?? 65,
                         ambientSaturation: globalStyle.background.ambientSaturation ?? 120,
                         ambientBrightness: globalStyle.background.ambientBrightness ?? 55,
+                        ambientAlgorithm: globalStyle.background.ambientAlgorithm ?? 'balanced',
                       });
                     } else {
                       updateBackground('canvas', { type: nextType });
@@ -682,6 +688,30 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
 
               {globalStyle.background.type === 'ambient-blur' && (
                 <div className="field" style={{ gap: 8 }}>
+                  <label className="field">
+                    <span className="field-label">Algoritmo colore</span>
+                    <select
+                      className="select"
+                      aria-label="Algoritmo colore dominante ambient"
+                      value={globalStyle.background.ambientAlgorithm ?? 'balanced'}
+                      onChange={(e) =>
+                        updateBackground('canvas', {
+                          ambientAlgorithm: e.target.value as DominantColorAlgorithm,
+                        })
+                      }
+                    >
+                      {DOMINANT_COLOR_ALGORITHMS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <p className="field-hint" style={{ margin: 0 }}>
+                    {getDominantColorAlgorithmHint(
+                      globalStyle.background.ambientAlgorithm ?? 'balanced',
+                    )}
+                  </p>
                   <label className="field">
                     <span className="field-label">
                       <span>Sfocatura ambient</span>
@@ -739,7 +769,7 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
                     </label>
                   </div>
                   <p className="field-hint" style={{ margin: 0 }}>
-                    Calcolato dai colori dominanti di ogni locandina su Web Worker / OffscreenCanvas.
+                    Estratto da anteprime leggere (w185) su Web Worker / OffscreenCanvas.
                   </p>
                 </div>
               )}

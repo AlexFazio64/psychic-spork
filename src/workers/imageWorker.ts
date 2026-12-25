@@ -4,6 +4,7 @@ import {
   tuneAmbientHex,
   type DominantColor,
 } from '../domain/colorSort.ts';
+import type { DominantColorAlgorithm } from '../domain/types.ts';
 
 export type ImageWorkerRequest =
   | {
@@ -13,6 +14,7 @@ export type ImageWorkerRequest =
       fallbackSrc?: string;
       blob?: Blob;
       useCrossOrigin?: boolean;
+      algorithm?: DominantColorAlgorithm;
     }
   | {
       id: number;
@@ -146,7 +148,7 @@ async function handleExtractColor(
     if (!ctx) return null;
     ctx.drawImage(bitmap, 0, 0, w, h);
     const data = ctx.getImageData(0, 0, w, h).data;
-    return computeDominantColorFromPixels(data);
+    return computeDominantColorFromPixels(data, req.algorithm ?? 'balanced', w, h);
   } finally {
     bitmap.close();
   }
