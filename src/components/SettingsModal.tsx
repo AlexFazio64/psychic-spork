@@ -28,6 +28,7 @@ interface SettingsModalProps {
 export function SettingsModal({ open, initialTab = 'api', onClose }: SettingsModalProps) {
   const { state, updateSettings, notify, resetAllLocalData } = useStudio();
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const wasOpenRef = useRef(false);
   const [tab, setTab] = useState<'api' | 'storage'>(initialTab);
   const [draft, setDraft] = useState(state.settings);
   const [testing, setTesting] = useState(false);
@@ -47,15 +48,16 @@ export function SettingsModal({ open, initialTab = 'api', onClose }: SettingsMod
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
-    if (open) {
+    if (open && !wasOpenRef.current) {
       setDraft(state.settings);
       setTab(initialTab);
       setTestResult(null);
       void refreshStats();
       if (!dialog.open) dialog.showModal();
-    } else if (dialog.open) {
+    } else if (!open && wasOpenRef.current && dialog.open) {
       dialog.close();
     }
+    wasOpenRef.current = open;
   }, [open, initialTab, state.settings, refreshStats]);
 
   const handleSaveSettings = () => {

@@ -2286,7 +2286,8 @@ html.is-reordering-slots * {
   }
 
   .toast-host {
-    bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+    top: calc(56px + env(safe-area-inset-top, 0px));
+    bottom: auto;
     width: calc(100vw - 24px);
   }
 
