@@ -1,3 +1,4 @@
+import { ensureCorsImageUrl } from '../domain/corsUrl.ts';
 import {
   computeDominantColorFromPixels,
   tuneAmbientHex,
@@ -9,6 +10,7 @@ export type ImageWorkerRequest =
       id: number;
       type: 'extract-color';
       src?: string;
+      fallbackSrc?: string;
       blob?: Blob;
       useCrossOrigin?: boolean;
     }
@@ -73,6 +75,42 @@ interface MinimalWorkerScope {
 
 const workerScope = self as unknown as MinimalWorkerScope;
 
+async function fetchImageBlobWithCorsRetry(
+  rawSrc: string,
+  useCrossOrigin = true,
+): Promise<Blob> {
+  const isLocalUrl = rawSrc.startsWith('blob:') || rawSrc.startsWith('data:');
+  if (isLocalUrl) {
+    const response = await fetch(rawSrc);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.blob();
+  }
+
+  const targetUrl = useCrossOrigin ? ensureCorsImageUrl(rawSrc) : rawSrc;
+  const mode: RequestMode = useCrossOrigin === false ? 'no-cors' : 'cors';
+
+  let response: Response;
+  try {
+    response = await fetch(targetUrl, {
+      mode,
+      credentials: 'omit',
+    });
+  } catch (err) {
+    if (mode !== 'cors') throw err;
+    // Bypass and heal any stale non-CORS entry in the browser HTTP cache
+    response = await fetch(targetUrl, {
+      mode: 'cors',
+      credentials: 'omit',
+      cache: 'reload',
+    });
+  }
+
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+  return response.blob();
+}
+
 async function handleExtractColor(
   req: Extract<ImageWorkerRequest, { type: 'extract-color' }>,
 ): Promise<DominantColor | null> {
@@ -83,18 +121,20 @@ async function handleExtractColor(
   let blob = req.blob;
   if (!blob) {
     if (!req.src) return null;
-    const isLocalUrl = req.src.startsWith('blob:') || req.src.startsWith('data:');
-    const response = await fetch(
-      req.src,
-      isLocalUrl
-        ? undefined
-        : {
-            mode: req.useCrossOrigin === false ? 'no-cors' : 'cors',
-            credentials: 'omit',
-          },
-    );
-    if (!response.ok) return null;
-    blob = await response.blob();
+    const useCors = req.useCrossOrigin !== false;
+    try {
+      blob = await fetchImageBlobWithCorsRetry(req.src, useCors);
+    } catch {
+      if (req.fallbackSrc && req.fallbackSrc !== req.src) {
+        try {
+          blob = await fetchImageBlobWithCorsRetry(req.fallbackSrc, useCors);
+        } catch {
+          return null;
+        }
+      } else {
+        return null;
+      }
+    }
   }
 
   const bitmap = await createImageBitmap(blob);
@@ -151,20 +191,7 @@ async function handleDecodeImage(
     return null;
   }
 
-  const isLocalUrl = req.src.startsWith('blob:') || req.src.startsWith('data:');
-  const response = await fetch(
-    req.src,
-    isLocalUrl
-      ? undefined
-      : {
-          mode: req.useCrossOrigin === false ? 'no-cors' : 'cors',
-          credentials: 'omit',
-        },
-  );
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status}`);
-  }
-  const blob = await response.blob();
+  const blob = await fetchImageBlobWithCorsRetry(req.src, req.useCrossOrigin !== false);
 
   let bitmap = await createImageBitmap(blob);
   if (req.maxWidth && req.maxWidth > 0 && bitmap.width > req.maxWidth * 1.15) {

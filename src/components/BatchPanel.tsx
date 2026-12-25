@@ -18,6 +18,7 @@ import {
 } from '../domain/batch.ts';
 import { createEmptySlot, type BatchRowStatus, type TmdbSearchCandidate } from '../domain/types.ts';
 import { useStudio } from '../state/studioContext.tsx';
+import { SafeThumbImage } from './SafeThumbImage.tsx';
 
 type FilterMode = 'all' | BatchRowStatus;
 
@@ -430,10 +431,11 @@ export function BatchPanel({ onOpenSettings }: BatchPanelProps) {
                 <div key={cand.id} className="result-card">
                   <div className="result-thumb">
                     {cand.posterPath ? (
-                      <img
+                      <SafeThumbImage
                         src={buildTmdbImageUrl(cand.posterPath, 'w342')}
+                        fallbackSrc={buildTmdbImageUrl(cand.posterPath, 'w185')}
                         alt={cand.title}
-                        crossOrigin="anonymous"
+                        iconSize={20}
                       />
                     ) : (
                       <ImageIcon size={20} />

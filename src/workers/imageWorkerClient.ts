@@ -1,3 +1,4 @@
+import { ensureCorsImageUrl } from '../api/tmdb.ts';
 import {
   extractDominantColorMainThread,
   getCachedDominantColor,
@@ -99,32 +100,49 @@ export function clearAmbientBgCache(): void {
 }
 
 export async function extractDominantColorOffThread(
-  src: string,
+  rawSrc: string,
   useCrossOrigin = true,
+  rawFallbackSrc?: string,
 ): Promise<DominantColor | null> {
-  if (!src) return null;
+  if (!rawSrc) return null;
+  const src = useCrossOrigin ? ensureCorsImageUrl(rawSrc) : rawSrc;
+  const fallbackSrc =
+    rawFallbackSrc && useCrossOrigin ? ensureCorsImageUrl(rawFallbackSrc) : rawFallbackSrc;
+
   const cached = getCachedDominantColor(src);
-  if (cached !== undefined) return cached;
+  if (cached) return cached;
 
   if (supportsImageWorker()) {
     try {
       const result = await callWorker<DominantColor | null>({
         type: 'extract-color',
         src,
+        fallbackSrc,
         useCrossOrigin,
       });
-      setCachedDominantColor(src, result);
-      return result;
+      if (result) {
+        setCachedDominantColor(src, result);
+        return result;
+      }
     } catch {
       // Fallback sul main thread
     }
   }
 
-  return extractDominantColorMainThread(src, useCrossOrigin);
+  const primary = await extractDominantColorMainThread(src, useCrossOrigin);
+  if (primary) return primary;
+  if (fallbackSrc && fallbackSrc !== src) {
+    const fb = await extractDominantColorMainThread(fallbackSrc, useCrossOrigin);
+    if (fb) {
+      setCachedDominantColor(src, fb);
+      return fb;
+    }
+  }
+  return null;
 }
 
 export async function extractDominantColorsBatch(
-  entries: Array<{ slotId: string; src: string; isLocal?: boolean }>,
+  entries: Array<{ slotId: string; src: string; fallbackSrc?: string; isLocal?: boolean }>,
   concurrency = 4,
 ): Promise<Record<string, DominantColor | null>> {
   const out: Record<string, DominantColor | null> = {};
@@ -138,7 +156,11 @@ export async function extractDominantColorsBatch(
       const idx = cursor++;
       const entry = entries[idx];
       if (!entry) continue;
-      out[entry.slotId] = await extractDominantColorOffThread(entry.src, !entry.isLocal);
+      out[entry.slotId] = await extractDominantColorOffThread(
+        entry.src,
+        !entry.isLocal,
+        entry.fallbackSrc,
+      );
     }
   });
 
@@ -147,10 +169,12 @@ export async function extractDominantColorsBatch(
 }
 
 export async function decodeImageBitmapOffThread(
-  src: string,
+  rawSrc: string,
   options: { maxWidth?: number; useCrossOrigin?: boolean } = {},
 ): Promise<{ bitmap: ImageBitmap; width: number; height: number } | null> {
-  if (!src) return null;
+  if (!rawSrc) return null;
+  const useCors = options.useCrossOrigin !== false;
+  const src = useCors ? ensureCorsImageUrl(rawSrc) : rawSrc;
 
   if (supportsImageWorker()) {
     try {
@@ -169,15 +193,21 @@ export async function decodeImageBitmapOffThread(
   if (typeof fetch === 'function' && typeof createImageBitmap === 'function') {
     try {
       const isLocal = src.startsWith('blob:') || src.startsWith('data:');
-      const response = await fetch(
-        src,
-        isLocal
-          ? undefined
-          : {
-              mode: options.useCrossOrigin === false ? 'no-cors' : 'cors',
-              credentials: 'omit',
-            },
-      );
+      const mode: RequestMode = options.useCrossOrigin === false ? 'no-cors' : 'cors';
+      let response: Response;
+      try {
+        response = await fetch(
+          src,
+          isLocal ? undefined : { mode, credentials: 'omit' },
+        );
+      } catch (err) {
+        if (isLocal || mode !== 'cors') throw err;
+        response = await fetch(src, {
+          mode: 'cors',
+          credentials: 'omit',
+          cache: 'reload',
+        });
+      }
       if (!response.ok) return null;
       const blob = await response.blob();
       const bitmap = await createImageBitmap(blob);

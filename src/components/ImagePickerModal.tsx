@@ -19,6 +19,7 @@ import { probeRemoteImageCors } from '../export/preflight.ts';
 import { useStudio } from '../state/studioContext.tsx';
 import { putLocalAsset } from '../storage/indexedDb.ts';
 import { inspectAndThumbnailLocalBlob } from '../workers/imageWorkerClient.ts';
+import { SafeThumbImage } from './SafeThumbImage.tsx';
 
 type PickerTab = 'tmdb' | 'local' | 'remote' | 'placeholder';
 
@@ -78,6 +79,9 @@ export function ImagePickerModal() {
       setRemoteUrl(slot.image?.kind === 'remote' ? slot.image.url : '');
       setRemoteCheck(null);
       setError(null);
+      if (!slot.tmdb) {
+        setImages([]);
+      }
       if (!dialog.open) dialog.showModal();
     } else if (dialog.open) {
       dialog.close();
@@ -87,11 +91,13 @@ export function ImagePickerModal() {
   useEffect(() => {
     if (!pickerRequest || !slot?.tmdb || tab !== 'tmdb') return;
     if (!state.settings.apiKey.trim()) {
+      setImages([]);
       setError('Configura la tua chiave API TMDB in Impostazioni per sfogliare le locandine.');
       return;
     }
 
     let cancelled = false;
+    setImages([]);
     setLoading(true);
     setError(null);
 
@@ -428,11 +434,12 @@ export function ImagePickerModal() {
                         onClick={() => handleSelectTmdbImage(img)}
                       >
                         <div className={`picker-img-box ${img.aspectRatio > 1.2 ? 'wide' : ''}`}>
-                          <img
+                          <SafeThumbImage
                             src={img.thumbUrl}
+                            fallbackSrc={img.previewUrl}
                             alt={`${img.aspectRatioLabel} ${img.language ?? 'textless'}`}
                             loading="lazy"
-                            crossOrigin="anonymous"
+                            iconSize={24}
                           />
                         </div>
                         <div className="picker-meta">
@@ -554,10 +561,11 @@ export function ImagePickerModal() {
                       background: 'var(--bg-input)',
                     }}
                   >
-                    <img
+                    <SafeThumbImage
                       src={remoteUrl.trim()}
                       alt="Anteprima URL remoto"
                       style={{ width: '100%', display: 'block' }}
+                      iconSize={24}
                     />
                   </div>
                 )}
@@ -623,11 +631,13 @@ export function ImagePickerModal() {
                       >
                         <div className={`picker-img-box ${opt.image.aspectRatio > 1.2 ? 'wide' : ''}`}>
                           {thumbUrl ? (
-                            <img
+                            <SafeThumbImage
                               src={thumbUrl}
+                              fallbackSrc={opt.image.previewUrl || opt.image.url || null}
                               alt={opt.label}
+                              isLocal={opt.image.kind === 'local'}
                               loading="lazy"
-                              crossOrigin={opt.image.kind === 'local' ? undefined : 'anonymous'}
+                              iconSize={24}
                             />
                           ) : (
                             <ImageIcon size={24} />

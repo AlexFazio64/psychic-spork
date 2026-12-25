@@ -1,6 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Film, SkipForward } from 'lucide-react';
-import { buildTmdbImageUrl } from '../api/tmdb.ts';
+import {
+  buildTmdbImageUrl,
+  ensureCorsImageUrl,
+  toNoCorsFallbackUrl,
+} from '../api/tmdb.ts';
 import {
   buildAmbientColorGrid,
   buildAmbientCssBackground,
@@ -88,11 +92,11 @@ function getPreviewImageSrc(
       return buildTmdbImageUrl(img.filePath, 'original');
     }
     if (size === 'w780' && img.previewUrl) {
-      return img.previewUrl;
+      return ensureCorsImageUrl(img.previewUrl);
     }
     return buildTmdbImageUrl(img.filePath, size);
   }
-  return img.url || null;
+  return img.url ? ensureCorsImageUrl(img.url) : null;
 }
 
 function PosterImage({
@@ -110,14 +114,21 @@ function PosterImage({
   interactive: boolean;
   style: React.CSSProperties;
 }) {
-  // 0: src (CORS), 1: fallbackSrc (CORS), 2: src (no-CORS, solo preview per cache legacy avvelenata)
+  // 0: src (CORS), 1: fallbackSrc (CORS), 2: ?nocors=1 (solo preview con chiave cache disgiunta)
   const [stage, setStage] = useState(0);
 
   useEffect(() => {
     setStage(0);
   }, [src, fallbackSrc]);
 
-  const effectiveSrc = stage === 1 && fallbackSrc ? fallbackSrc : src;
+  const corsSrc = isLocal ? src : ensureCorsImageUrl(src);
+  const corsFallback = fallbackSrc && !isLocal ? ensureCorsImageUrl(fallbackSrc) : fallbackSrc;
+  const effectiveSrc =
+    stage === 1 && corsFallback
+      ? corsFallback
+      : stage === 2 && !isLocal
+        ? toNoCorsFallbackUrl(src)
+        : corsSrc;
   const useCrossOrigin = !isLocal && !(interactive && stage === 2);
 
   return (
@@ -130,7 +141,7 @@ function PosterImage({
       style={style}
       onError={() => {
         if (stage === 0) {
-          if (fallbackSrc && fallbackSrc !== src) {
+          if (corsFallback && corsFallback !== corsSrc) {
             setStage(1);
           } else if (interactive && !isLocal) {
             setStage(2);
@@ -244,7 +255,7 @@ const CollageRendererInner = React.forwardRef<HTMLDivElement, CollageRendererPro
       const saturationPct = canvasBg.ambientSaturation ?? 120;
       const brightnessPct = canvasBg.ambientBrightness ?? 55;
 
-      const entries: Array<{ slotId: string; src: string; isLocal?: boolean }> = [];
+      const entries: Array<{ slotId: string; src: string; fallbackSrc?: string; isLocal?: boolean }> = [];
       for (const item of visibleItems) {
         if (overrideUrls && overrideUrls[item.slotId]) {
           entries.push({ slotId: item.slotId, src: overrideUrls[item.slotId]!, isLocal: true });
@@ -257,8 +268,12 @@ const CollageRendererInner = React.forwardRef<HTMLDivElement, CollageRendererPro
             (img.localAssetId && localAssetUrls[img.localAssetId]) || img.embeddedDataUrl || null;
           if (src) entries.push({ slotId: item.slotId, src, isLocal: true });
         } else if (img.kind === 'tmdb' && img.filePath) {
-          // Usa sempre w185 con crossOrigin='anonymous' per minimizzare banda/VRAM e riusare la cache
-          entries.push({ slotId: item.slotId, src: buildTmdbImageUrl(img.filePath, 'w185') });
+          // Usa w185 con fallback w342 e crossOrigin='anonymous'
+          entries.push({
+            slotId: item.slotId,
+            src: buildTmdbImageUrl(img.filePath, 'w185'),
+            fallbackSrc: buildTmdbImageUrl(img.filePath, 'w342'),
+          });
         } else if (img.url) {
           entries.push({ slotId: item.slotId, src: img.url });
         }
