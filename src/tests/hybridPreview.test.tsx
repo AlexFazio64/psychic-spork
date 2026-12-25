@@ -160,18 +160,22 @@ describe('hybridPreview (#43)', () => {
     expect(hitTestSlot(-100, -100, geometries)).toBeNull();
   });
 
-  it('selects progressive TMDB LOD sizes and evicts LRU entries calling .close()', async () => {
-    expect(selectBaseTmdbSize(99, 'balanced')).toBe('w185');
-    expect(selectBaseTmdbSize(99, 'original')).toBe('w342');
-    expect(selectBaseTmdbSize(12, 'balanced')).toBe('w342');
+  it('selects simplified C+B2 TMDB LOD sizes, reuses >= cache, and evicts LRU calling .close()', async () => {
+    expect(selectBaseTmdbSize(12, 'balanced', 'low')).toBe('w780');
+    expect(selectBaseTmdbSize(25, 'balanced', 'high')).toBe('w780');
+    expect(selectBaseTmdbSize(36, 'balanced', 'low')).toBe('w342');
+    expect(selectBaseTmdbSize(99, 'balanced', 'low')).toBe('w185');
+    expect(selectBaseTmdbSize(99, 'balanced', 'mid')).toBe('w342');
+    expect(selectBaseTmdbSize(99, 'original', 'low')).toBe('w342');
 
     expect(selectZoomTmdbSize(400, 0.09, 2, 'balanced')).toBe('w185');
     expect(selectZoomTmdbSize(400, 0.18, 2, 'balanced')).toBe('w185');
-    expect(selectZoomTmdbSize(400, 0.5, 2, 'balanced')).toBe('w500');
+    expect(selectZoomTmdbSize(400, 0.5, 2, 'balanced')).toBe('w780');
     expect(selectZoomTmdbSize(400, 1.0, 2, 'balanced')).toBe('w780');
     expect(selectZoomTmdbSize(400, 1.0, 2, 'original')).toBe('original');
 
     const closedUrls: string[] = [];
+    const requestedUrls: string[] = [];
     const makeSlot = (id: string): SlotItem => ({
       ...createEmptySlot(id, 'confirmed'),
       slotId: id,
@@ -192,15 +196,18 @@ describe('hybridPreview (#43)', () => {
       baseBudgetBytes: 80_000,
       hdBudgetBytes: 80_000,
       maxConcurrent: 2,
-      loader: async (url) => ({
-        source: {
+      loader: async (url) => {
+        requestedUrls.push(url);
+        return {
+          source: {
+            width: 100,
+            height: 100,
+            close: () => closedUrls.push(url),
+          } as unknown as ImageBitmap,
           width: 100,
           height: 100,
-          close: () => closedUrls.push(url),
-        } as unknown as ImageBitmap,
-        width: 100,
-        height: 100,
-      }),
+        };
+      },
     });
 
     let loaded = 0;
@@ -211,17 +218,23 @@ describe('hybridPreview (#43)', () => {
     const s2 = makeSlot('s2');
     const s3 = makeSlot('s3');
 
-    cache.requestSlotImage(s1, {}, 'hd', 'w500', onLoaded);
-    cache.requestSlotImage(s2, {}, 'hd', 'w500', onLoaded);
+    cache.requestSlotImage(s1, {}, 'hd', 'w780', onLoaded);
+    cache.requestSlotImage(s2, {}, 'hd', 'w780', onLoaded);
     await new Promise((r) => setTimeout(r, 20));
     expect(loaded).toBe(2);
     expect(cache.getStats().hdCount).toBe(2);
 
+    // Requesting a smaller size (w342 / w185) when w780 is already cached must NOT re-download
+    cache.requestSlotImage(s1, {}, 'base', 'w342', onLoaded);
+    cache.requestSlotImage(s1, {}, 'base', 'w185', onLoaded);
+    await new Promise((r) => setTimeout(r, 15));
+    expect(requestedUrls).toHaveLength(2);
+
     // Touch s1 so s2 becomes LRU
-    expect(cache.getBestDrawable(s1, {}, 'w500', 'w185')).not.toBeNull();
+    expect(cache.getBestDrawable(s1, {}, 'w342', 'w185')).not.toBeNull();
 
     // Load s3 -> should evict s2 and call close() on s2
-    cache.requestSlotImage(s3, {}, 'hd', 'w500', onLoaded);
+    cache.requestSlotImage(s3, {}, 'hd', 'w780', onLoaded);
     await new Promise((r) => setTimeout(r, 20));
     expect(cache.getStats().hdCount).toBe(2);
     expect(closedUrls).toHaveLength(1);

@@ -37,11 +37,11 @@ function makeTmdbSlot(slotId: string, filePath: string): SlotItem {
 }
 
 describe('perfZoom (Phase A & B)', () => {
-  it('selects adaptive TMDB preview sizes based on slot width and DPR', () => {
+  it('selects simplified TMDB preview sizes based on slot width and DPR (no w500)', () => {
     expect(selectPreviewTmdbSize(107, 'balanced', 1)).toBe('w185');
     expect(selectPreviewTmdbSize(107, 'balanced', 2)).toBe('w342');
     expect(selectPreviewTmdbSize(220, 'balanced', 1)).toBe('w342');
-    expect(selectPreviewTmdbSize(400, 'balanced', 1)).toBe('w500');
+    expect(selectPreviewTmdbSize(400, 'balanced', 1)).toBe('w780');
     expect(selectPreviewTmdbSize(600, 'balanced', 1)).toBe('w780');
     expect(selectPreviewTmdbSize(107, 'balanced', 4)).toBe('w342'); // DPR capped at 2
     expect(selectPreviewTmdbSize(107, 'original', 1)).toBe('original');

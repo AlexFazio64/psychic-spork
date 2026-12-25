@@ -133,7 +133,7 @@ const CollageCanvasPreviewInner = React.forwardRef<
     [project, metrics],
   );
   const baseTmdbSize = useMemo(
-    () => selectBaseTmdbSize(metrics.totalSlots, settings.previewQuality),
+    () => selectBaseTmdbSize(metrics.totalSlots, settings.previewQuality, budgetRef.current.tier),
     [metrics.totalSlots, settings.previewQuality],
   );
 

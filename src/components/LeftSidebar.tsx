@@ -404,7 +404,7 @@ export function LeftSidebar({
       return (slot.image.localAssetId && localAssetUrls[slot.image.localAssetId]) || null;
     }
     if (slot.image.kind === 'tmdb' && slot.image.filePath) {
-      return buildTmdbImageUrl(slot.image.filePath, 'w342');
+      return buildTmdbImageUrl(slot.image.filePath, 'w185');
     }
     return slot.image.url || null;
   };
@@ -646,8 +646,8 @@ export function LeftSidebar({
                     <div className="result-thumb">
                       {cand.posterPath ? (
                         <SafeThumbImage
-                          src={buildTmdbImageUrl(cand.posterPath, 'w342')}
-                          fallbackSrc={buildTmdbImageUrl(cand.posterPath, 'w185')}
+                          src={buildTmdbImageUrl(cand.posterPath, 'w185')}
+                          fallbackSrc={buildTmdbImageUrl(cand.posterPath, 'w342')}
                           alt={cand.title}
                           iconSize={20}
                         />
@@ -909,11 +909,12 @@ export function LeftSidebar({
                             src={thumb}
                             fallbackSrc={
                               slot.image?.kind === 'tmdb' && slot.image.filePath
-                                ? buildTmdbImageUrl(slot.image.filePath, 'w185')
+                                ? buildTmdbImageUrl(slot.image.filePath, 'w342')
                                 : slot.image?.previewUrl || null
                             }
                             alt={title}
                             isLocal={slot.image?.kind === 'local'}
+                            loading="lazy"
                             iconSize={20}
                           />
                         ) : (
