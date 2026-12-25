@@ -464,33 +464,71 @@ function drawPlaceholderSlot(
   sw: number,
   sh: number,
 ): void {
-  const iconSize = Math.max(20, Math.min(48, sw * 0.14));
-  const fontSize = Math.max(12, Math.min(26, sw * 0.055));
+  const iconSize = Math.max(22, Math.min(48, sw * 0.14));
+  const fontSize = Math.max(12, Math.min(22, sw * 0.05));
   const label = item.rawQuery || (item.status === 'skipped' ? 'Saltato' : 'Slot vuoto');
   const cx = sx + sw / 2;
   const cy = sy + sh / 2;
 
   ctx.save();
-  ctx.strokeStyle = 'rgba(242, 238, 230, 0.45)';
-  ctx.fillStyle = 'rgba(242, 238, 230, 0.58)';
-  ctx.lineWidth = Math.max(1.5, iconSize * 0.07);
 
-  // Icona frame film minimale
-  const iw = iconSize;
-  const ih = iconSize * 0.78;
-  const iy = cy - ih * 0.85;
-  roundedRectPath(ctx, cx - iw / 2, iy, iw, ih, 4, 4, 4, 4);
-  ctx.stroke();
-
+  // Measure label first so icon + label block is vertically centered
+  let lines: string[] = [];
   if (label) {
     ctx.font = `500 ${fontSize}px system-ui, -apple-system, sans-serif`;
+    const maxW = Math.max(24, sw - 28);
+    lines = wrapCaptionLines(ctx, label, maxW, 2);
+  }
+  const lineH = fontSize * 1.28;
+  const gap = Math.max(8, Math.round(iconSize * 0.28));
+  const textBlockH = lines.length * lineH;
+  const totalH = iconSize + (lines.length > 0 ? gap + textBlockH : 0);
+  const topY = cy - totalH / 2;
+
+  // Film frame icon (matches Lucide Film icon in DOM placeholder)
+  const iw = iconSize;
+  const ih = iconSize * 0.9;
+  const ix = cx - iw / 2;
+  const iy = topY;
+  const r = Math.max(2, iw * 0.12);
+  const strokeW = Math.max(1.4, iw * 0.065);
+
+  ctx.strokeStyle = 'rgba(242, 238, 230, 0.42)';
+  ctx.lineWidth = strokeW;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  roundedRectPath(ctx, ix, iy, iw, ih, r, r, r, r);
+  ctx.stroke();
+
+  // Vertical side rails
+  const railInset = iw * 0.22;
+  ctx.beginPath();
+  ctx.moveTo(ix + railInset, iy);
+  ctx.lineTo(ix + railInset, iy + ih);
+  ctx.moveTo(ix + iw - railInset, iy);
+  ctx.lineTo(ix + iw - railInset, iy + ih);
+  // Center divider
+  ctx.moveTo(ix, iy + ih * 0.5);
+  ctx.lineTo(ix + iw, iy + ih * 0.5);
+  // Sprocket horizontal ticks
+  ctx.moveTo(ix, iy + ih * 0.25);
+  ctx.lineTo(ix + railInset, iy + ih * 0.25);
+  ctx.moveTo(ix, iy + ih * 0.75);
+  ctx.lineTo(ix + railInset, iy + ih * 0.75);
+  ctx.moveTo(ix + iw - railInset, iy + ih * 0.25);
+  ctx.lineTo(ix + iw, iy + ih * 0.25);
+  ctx.moveTo(ix + iw - railInset, iy + ih * 0.75);
+  ctx.lineTo(ix + iw, iy + ih * 0.75);
+  ctx.stroke();
+
+  if (lines.length > 0) {
+    ctx.fillStyle = 'rgba(242, 238, 230, 0.55)';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    const maxW = Math.max(20, sw - 24);
-    const lines = wrapCaptionLines(ctx, label, maxW, 2);
-    const textY = iy + ih + 10;
+    const textY = iy + ih + gap;
     for (let i = 0; i < lines.length; i++) {
-      ctx.fillText(lines[i]!, cx, textY + i * fontSize * 1.25);
+      ctx.fillText(lines[i]!, cx, textY + i * lineH);
     }
   }
   ctx.restore();

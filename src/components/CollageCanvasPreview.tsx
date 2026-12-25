@@ -144,6 +144,7 @@ const CollageCanvasPreviewInner = React.forwardRef<
       baseBudgetBytes: budget.baseBudgetBytes,
       hdBudgetBytes: budget.hdBudgetBytes,
       maxConcurrent: 6,
+      baseMaxWidth: budget.tier === 'low' ? 220 : 342,
     });
     cacheRef.current = cache;
     return () => {
@@ -187,6 +188,8 @@ const CollageCanvasPreviewInner = React.forwardRef<
     onHoverSlotChange,
   };
 
+  const scheduleDrawRef = useRef<() => void>(() => {});
+
   const rebuildSceneCache = useCallback(() => {
     const { project: proj, metrics: met, localAssetUrls: locals, geometries: geoms, baseTmdbSize: baseSz } =
       latestRef.current;
@@ -216,7 +219,16 @@ const CollageCanvasPreviewInner = React.forwardRef<
     offCtx.imageSmoothingQuality = 'high';
 
     renderCollageScene(offCtx, proj, met, {
-      getSlotImage: (_slotId, item) => cache.getBestDrawable(item, locals, baseSz, baseSz),
+      getSlotImage: (_slotId, item) => {
+        const drawable = cache.getBestDrawable(item, locals, baseSz, baseSz);
+        if (!drawable && item.image) {
+          cache.requestSlotImage(item, locals, 'base', baseSz, () => {
+            sceneCacheDirtyRef.current = true;
+            scheduleDrawRef.current();
+          });
+        }
+        return drawable;
+      },
       geometries: geoms,
       ambientImage: ambientBitmapRef.current,
       interactive: true,
@@ -413,6 +425,7 @@ const CollageCanvasPreviewInner = React.forwardRef<
     if (rafRef.current !== null || typeof window === 'undefined') return;
     rafRef.current = window.requestAnimationFrame(drawFrame);
   }, [drawFrame]);
+  scheduleDrawRef.current = scheduleDraw;
 
   useImperativeHandle(
     ref,
@@ -590,6 +603,7 @@ const CollageCanvasPreviewInner = React.forwardRef<
   useEffect(() => {
     const cache = cacheRef.current;
     if (!cache) return;
+    cache.clearFailedKeys();
     const visibleItems = project.items.slice(0, metrics.totalSlots);
     for (const item of visibleItems) {
       cache.requestSlotImage(item, localAssetUrls, 'base', baseTmdbSize, () => {
