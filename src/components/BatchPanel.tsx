@@ -432,8 +432,8 @@ export function BatchPanel({ onOpenSettings }: BatchPanelProps) {
                   <div className="result-thumb">
                     {cand.posterPath ? (
                       <SafeThumbImage
-                        src={buildTmdbImageUrl(cand.posterPath, 'w342')}
-                        fallbackSrc={buildTmdbImageUrl(cand.posterPath, 'w185')}
+                        src={buildTmdbImageUrl(cand.posterPath, 'w185')}
+                        fallbackSrc={buildTmdbImageUrl(cand.posterPath, 'w342')}
                         alt={cand.title}
                         iconSize={20}
                       />
