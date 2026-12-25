@@ -362,31 +362,21 @@ describe('hybridPreview (#43)', () => {
     expect(requestedSlotIds.length).toBeLessThan(10);
   });
 
-  it('switches automatically between GPU Canvas 2D and DOM CSS live with GPU risk warning', () => {
+  it('always uses GPU Canvas 2D engine and exposes native inclination presets with no CSS tab (#60)', () => {
     const { container } = render(<App />);
 
     // Add one slot so stage HUD and preview engine mount
     fireEvent.click(screen.getByRole('button', { name: /File locale/i }));
     fireEvent.click(screen.getByRole('button', { name: /Chiudi/i }));
 
-    // Default (no Custom CSS) -> GPU Canvas 2D preview
-    const canvasRoot = container.querySelector('[data-render-engine="canvas2d"]');
-    expect(canvasRoot).not.toBeNull();
+    expect(container.querySelector('[data-render-engine="canvas2d"]')).not.toBeNull();
     expect(container.querySelector('[data-engine-badge="gpu"]')?.textContent).toBe('GPU');
+    expect(screen.queryByRole('tab', { name: /^CSS$/i })).toBeNull();
 
-    // Add Custom CSS -> switches to DOM CSS live preview
-    fireEvent.click(screen.getByRole('tab', { name: /CSS/i }));
-    const cssInput = container.querySelector('textarea') as HTMLTextAreaElement;
-    expect(cssInput).not.toBeNull();
-    fireEvent.change(cssInput, {
-      target: { value: '.collage-slot { filter: grayscale(1); }' },
-    });
-
-    expect(container.querySelector('[data-render-engine="dom"]')).not.toBeNull();
-    expect(container.querySelector('[data-engine-badge="dom"]')?.textContent).toBe('CSS live');
-
-    // Clear Custom CSS -> switches back to GPU Canvas 2D preview
-    fireEvent.change(cssInput, { target: { value: '' } });
+    // Activate Isometrica preset -> remains on GPU Canvas 2D (zero DOM fallback)
+    const isoBtn = screen.getByRole('button', { name: 'Isometrica' });
+    fireEvent.click(isoBtn);
+    expect(isoBtn.classList.contains('active')).toBe(true);
     expect(container.querySelector('[data-render-engine="canvas2d"]')).not.toBeNull();
     expect(container.querySelector('[data-engine-badge="gpu"]')?.textContent).toBe('GPU');
   });

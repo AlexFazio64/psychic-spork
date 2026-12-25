@@ -1,3 +1,9 @@
+import {
+  computeCanvasAffineMatrix,
+  computeTransformedSize,
+  hasActiveCanvasTransform,
+  type CanvasTransform,
+} from '../domain/transform.ts';
 import type { SlotItem } from '../domain/types.ts';
 
 export interface RelativeBounds {
@@ -18,13 +24,15 @@ const TRANSFORM_CSS_RE =
   /\b(transform|rotate3d|rotateX|rotateY|rotateZ|rotate|perspective|skewX|skewY|skew|scale3d|scale|translate3d|translateZ)\s*[:(]/i;
 
 /**
- * Rileva in modo leggero se il progetto usa trasformazioni CSS 2D/3D
- * o rotazioni per-slot che possono uscire dal rettangolo canvas originale.
+ * Rileva se il progetto usa una trasformazione nativa o rotazioni per-slot
+ * che possono uscire dal rettangolo canvas originale.
  */
 export function hasPotentialOverflowTransform(
   globalCustomCss: string,
   items: readonly SlotItem[],
+  transform?: CanvasTransform | null,
 ): boolean {
+  if (hasActiveCanvasTransform(transform)) return true;
   if (TRANSFORM_CSS_RE.test(globalCustomCss)) return true;
   for (const item of items) {
     if ((item.styleOverride.rotation ?? 0) !== 0) return true;
@@ -34,8 +42,8 @@ export function hasPotentialOverflowTransform(
 }
 
 /**
- * Calcola le dimensioni del contenitore di export (stage) e l'offset interno
- * della radice `.collage-root` così che bleed e proiezioni 3D non vengano tagliati.
+ * Calcola le dimensioni esatte e centrate del canvas di export per trasformazioni
+ * affini/isometriche e bleed extra, senza unire il rettangolo originale non ruotato (#61).
  */
 export function computeExportStageGeometry(options: {
   canvasWidth: number;
@@ -43,6 +51,7 @@ export function computeExportStageGeometry(options: {
   enabled: boolean;
   bleedPx: number;
   measuredBounds?: RelativeBounds | null;
+  transform?: CanvasTransform | null;
 }): ExportStageGeometry {
   const baseW = Math.max(1, Math.round(options.canvasWidth));
   const baseH = Math.max(1, Math.round(options.canvasHeight));
@@ -61,16 +70,26 @@ export function computeExportStageGeometry(options: {
     Number.isFinite(bounds.maxX) &&
     Number.isFinite(bounds.maxY)
   ) {
-    const contentMinX = Math.min(0, bounds.minX);
-    const contentMinY = Math.min(0, bounds.minY);
-    const contentMaxX = Math.max(baseW, bounds.maxX);
-    const contentMaxY = Math.max(baseH, bounds.maxY);
-
+    const contentW = Math.max(1, bounds.maxX - bounds.minX);
+    const contentH = Math.max(1, bounds.maxY - bounds.minY);
     return {
-      stageWidth: Math.max(baseW, Math.ceil(contentMaxX - contentMinX + bleed * 2)),
-      stageHeight: Math.max(baseH, Math.ceil(contentMaxY - contentMinY + bleed * 2)),
-      offsetX: Math.round(-contentMinX + bleed),
-      offsetY: Math.round(-contentMinY + bleed),
+      stageWidth: Math.ceil(contentW + bleed * 2),
+      stageHeight: Math.ceil(contentH + bleed * 2),
+      offsetX: Math.round(-bounds.minX + bleed),
+      offsetY: Math.round(-bounds.minY + bleed),
+    };
+  }
+
+  if (options.transform && hasActiveCanvasTransform(options.transform)) {
+    const m = computeCanvasAffineMatrix(options.transform);
+    const transformed = computeTransformedSize(baseW, baseH, m);
+    const stageWidth = Math.ceil(transformed.width + bleed * 2);
+    const stageHeight = Math.ceil(transformed.height + bleed * 2);
+    return {
+      stageWidth,
+      stageHeight,
+      offsetX: Math.round((stageWidth - baseW) / 2),
+      offsetY: Math.round((stageHeight - baseH) / 2),
     };
   }
 

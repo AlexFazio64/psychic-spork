@@ -1,9 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { App } from '../App.tsx';
-import { CollageRenderer } from '../components/CollageRenderer.tsx';
-import { computeGridMetrics } from '../domain/layout.ts';
-import { createDefaultProject, createDefaultSettings, createEmptySlot } from '../domain/types.ts';
 
 beforeAll(() => {
   class MockResizeObserver {
@@ -47,56 +44,6 @@ describe('Issues #16–#19 UI integration', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Disattiva modalità focus' }));
     expect(collageRoot?.classList.contains('focus-dim')).toBe(false);
     expect(collageRoot?.classList.contains('focus-blur')).toBe(false);
-  });
-
-  it('adds is-selected and --inv-scale only when interactive (#19)', () => {
-    const project = createDefaultProject('Test');
-    const slotA = { ...createEmptySlot('Alpha', 'confirmed'), slotId: 'slot_a' };
-    const slotB = { ...createEmptySlot('Beta', 'confirmed'), slotId: 'slot_b' };
-    project.items = [slotA, slotB];
-    const metrics = computeGridMetrics(project.grid, project.globalStyle, 2, project.items);
-
-    const { container: previewContainer } = render(
-      <CollageRenderer
-        project={project}
-        metrics={metrics}
-        settings={createDefaultSettings()}
-        localAssetUrls={{}}
-        scopeId="test-preview"
-        interactive
-        selectedSlotId="slot_b"
-        focusMode="dim"
-        selectionScale={0.25}
-      />,
-    );
-
-    const previewRoot = previewContainer.querySelector('.collage-root') as HTMLElement;
-    expect(previewRoot.classList.contains('has-selection')).toBe(true);
-    expect(previewRoot.classList.contains('focus-dim')).toBe(true);
-    expect(previewRoot.style.getPropertyValue('--inv-scale')).toBe('4');
-    expect(
-      previewContainer.querySelector('[data-slot-cell="slot_b"]')?.classList.contains('is-selected'),
-    ).toBe(true);
-
-    // Export mode (interactive=false) must never include focus classes or selection scale
-    const { container: exportContainer } = render(
-      <CollageRenderer
-        project={project}
-        metrics={metrics}
-        settings={createDefaultSettings()}
-        localAssetUrls={{}}
-        scopeId="test-export"
-        interactive={false}
-        selectedSlotId="slot_b"
-        focusMode="blur"
-        selectionScale={0.25}
-      />,
-    );
-
-    const exportRoot = exportContainer.querySelector('.collage-root') as HTMLElement;
-    expect(exportRoot.classList.contains('has-selection')).toBe(false);
-    expect(exportRoot.classList.contains('focus-blur')).toBe(false);
-    expect(exportRoot.style.getPropertyValue('--inv-scale')).toBe('');
   });
 
   it('filters slots in Lista tab and opens Placeholder tab in ImagePickerModal (#16, #17)', () => {

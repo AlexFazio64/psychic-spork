@@ -1,5 +1,6 @@
 import { buildAmbientColorGrid, tuneAmbientHex } from '../domain/colorSort.ts';
 import type { GridMetrics } from '../domain/layout.ts';
+import { computeCanvasAffineMatrix, isIdentityAffine } from '../domain/transform.ts';
 import type { Project } from '../domain/types.ts';
 import {
   renderCollageScene,
@@ -7,6 +8,7 @@ import {
   type DrawableSource,
 } from '../rendering/canvasScene.ts';
 import { extractDominantColorsBatch } from '../workers/imageWorkerClient.ts';
+import { computeExportStageGeometry } from './overscan.ts';
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -91,9 +93,11 @@ async function buildAmbientCanvasSource(
   return outCanvas;
 }
 
+export type ExportFormat = 'png' | 'webp' | 'jpeg';
+
 /**
- * Fallback Canvas 2D ad alte prestazioni per l'export PNG lossless.
- * Condivide il motore di disegno renderCollageScene con la preview GPU.
+ * Motore unico Canvas 2D ad alte prestazioni per l'export PNG/WebP/JPEG.
+ * Condivide renderCollageScene e la trasformazione affine con la preview GPU.
  */
 export async function renderCollageCanvas2D(
   project: Project,
@@ -101,9 +105,28 @@ export async function renderCollageCanvas2D(
   hydratedUrls: Record<string, string>,
   scale: number,
   excludedSlotIds: Set<string> = new Set(),
-): Promise<Blob> {
-  const outW = Math.round(metrics.canvasWidth * scale);
-  const outH = Math.round(metrics.canvasHeight * scale);
+  options?: {
+    bleedEnabled?: boolean;
+    bleedPx?: number;
+    format?: ExportFormat;
+    quality?: number;
+  },
+): Promise<{ blob: Blob; width: number; height: number }> {
+  const format = options?.format ?? 'png';
+  const quality = options?.quality ?? 0.92;
+  const affine = computeCanvasAffineMatrix(project.globalStyle.transform);
+  const hasTransform = !isIdentityAffine(affine);
+  const useOverscan = Boolean(options?.bleedEnabled || hasTransform);
+  const stageGeom = computeExportStageGeometry({
+    canvasWidth: metrics.canvasWidth,
+    canvasHeight: metrics.canvasHeight,
+    enabled: useOverscan,
+    bleedPx: options?.bleedEnabled ? (options?.bleedPx ?? 0) : 0,
+    transform: project.globalStyle.transform,
+  });
+
+  const outW = Math.max(1, Math.round(stageGeom.stageWidth * scale));
+  const outH = Math.max(1, Math.round(stageGeom.stageHeight * scale));
   const useOffscreen =
     typeof OffscreenCanvas !== 'undefined' &&
     typeof OffscreenCanvas.prototype.convertToBlob === 'function';
@@ -121,6 +144,11 @@ export async function renderCollageCanvas2D(
     throw new Error('Contesto Canvas 2D non disponibile.');
   }
 
+  ctx.save();
+  if (format === 'jpeg') {
+    ctx.fillStyle = project.globalStyle.background.color || '#101012';
+    ctx.fillRect(0, 0, outW, outH);
+  }
   ctx.scale(scale, scale);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
@@ -146,24 +174,40 @@ export async function renderCollageCanvas2D(
       ? await buildAmbientCanvasSource(project, metrics, hydratedUrls)
       : null;
 
+  // Centra esattamente la griglia trasformata nello stage senza spazio vuoto residuo (#61)
+  ctx.translate(stageGeom.stageWidth / 2, stageGeom.stageHeight / 2);
+  if (hasTransform) {
+    ctx.transform(affine.a, affine.b, affine.c, affine.d, 0, 0);
+  }
+  ctx.translate(-metrics.canvasWidth / 2, -metrics.canvasHeight / 2);
+
   renderCollageScene(ctx, project, metrics, {
     getSlotImage: (slotId) => loadedImages.get(slotId) ?? null,
     ambientImage,
     interactive: false,
     excludedSlotIds,
   });
+  ctx.restore();
 
-  if (offscreenCanvas) {
-    return offscreenCanvas.convertToBlob({ type: 'image/png' });
-  }
+  const mimeType =
+    format === 'webp' ? 'image/webp' : format === 'jpeg' ? 'image/jpeg' : 'image/png';
+  const blobOpts = format === 'png' ? { type: mimeType } : { type: mimeType, quality };
 
-  return new Promise<Blob>((resolve, reject) => {
-    domCanvas!.toBlob((blob) => {
-      if (!blob) {
-        reject(new Error('Impossibile generare il PNG dal Canvas 2D.'));
-        return;
-      }
-      resolve(blob);
-    }, 'image/png');
-  });
+  const blob = offscreenCanvas
+    ? await offscreenCanvas.convertToBlob(blobOpts)
+    : await new Promise<Blob>((resolve, reject) => {
+        domCanvas!.toBlob(
+          (b) => {
+            if (!b) {
+              reject(new Error(`Impossibile generare il file ${format.toUpperCase()} dal Canvas 2D.`));
+              return;
+            }
+            resolve(b);
+          },
+          mimeType,
+          format === 'png' ? undefined : quality,
+        );
+      });
+
+  return { blob, width: outW, height: outH };
 }

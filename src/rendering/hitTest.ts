@@ -1,5 +1,12 @@
 import { computeLastRowOffsetPx, type GridMetrics } from '../domain/layout.ts';
 import { resolveSlotStyle } from '../domain/styles.ts';
+import {
+  applyAffine,
+  IDENTITY_AFFINE,
+  invertAffine,
+  isIdentityAffine,
+  type Affine2D,
+} from '../domain/transform.ts';
 import type { Project } from '../domain/types.ts';
 
 export interface CanvasBounds {
@@ -157,13 +164,24 @@ export function screenToCanvasPoint(
   canvasH: number,
   pan: Point2D,
   scale: number,
+  affine: Affine2D = IDENTITY_AFFINE,
 ): Point2D {
   const safeScale = Math.max(0.001, scale);
-  const dx = stageX - (stageW / 2 + pan.x);
-  const dy = stageY - (stageH / 2 + pan.y);
+  const dx = (stageX - (stageW / 2 + pan.x)) / safeScale;
+  const dy = (stageY - (stageH / 2 + pan.y)) / safeScale;
+  if (isIdentityAffine(affine)) {
+    return {
+      x: canvasW / 2 + dx,
+      y: canvasH / 2 + dy,
+    };
+  }
+  const inv = invertAffine(affine, dx, dy);
+  if (!inv) {
+    return { x: Number.NaN, y: Number.NaN };
+  }
   return {
-    x: canvasW / 2 + dx / safeScale,
-    y: canvasH / 2 + dy / safeScale,
+    x: canvasW / 2 + inv.x,
+    y: canvasH / 2 + inv.y,
   };
 }
 
@@ -176,10 +194,14 @@ export function canvasToScreenPoint(
   canvasH: number,
   pan: Point2D,
   scale: number,
+  affine: Affine2D = IDENTITY_AFFINE,
 ): Point2D {
+  const rel = isIdentityAffine(affine)
+    ? { x: canvasX - canvasW / 2, y: canvasY - canvasH / 2 }
+    : applyAffine(affine, canvasX - canvasW / 2, canvasY - canvasH / 2);
   return {
-    x: stageW / 2 + pan.x + (canvasX - canvasW / 2) * scale,
-    y: stageH / 2 + pan.y + (canvasY - canvasH / 2) * scale,
+    x: stageW / 2 + pan.x + rel.x * scale,
+    y: stageH / 2 + pan.y + rel.y * scale,
   };
 }
 
@@ -191,14 +213,33 @@ export function computeVisibleCanvasBounds(
   pan: Point2D,
   scale: number,
   marginCanvasPx = 80,
+  affine: Affine2D = IDENTITY_AFFINE,
 ): CanvasBounds {
-  const tl = screenToCanvasPoint(0, 0, stageW, stageH, canvasW, canvasH, pan, scale);
-  const br = screenToCanvasPoint(stageW, stageH, stageW, stageH, canvasW, canvasH, pan, scale);
+  const corners = [
+    screenToCanvasPoint(0, 0, stageW, stageH, canvasW, canvasH, pan, scale, affine),
+    screenToCanvasPoint(stageW, 0, stageW, stageH, canvasW, canvasH, pan, scale, affine),
+    screenToCanvasPoint(stageW, stageH, stageW, stageH, canvasW, canvasH, pan, scale, affine),
+    screenToCanvasPoint(0, stageH, stageW, stageH, canvasW, canvasH, pan, scale, affine),
+  ];
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  for (const pt of corners) {
+    if (!Number.isFinite(pt.x) || !Number.isFinite(pt.y)) continue;
+    if (pt.x < minX) minX = pt.x;
+    if (pt.y < minY) minY = pt.y;
+    if (pt.x > maxX) maxX = pt.x;
+    if (pt.y > maxY) maxY = pt.y;
+  }
+  if (!Number.isFinite(minX)) {
+    return { minX: 0, minY: 0, maxX: canvasW, maxY: canvasH };
+  }
   return {
-    minX: Math.min(tl.x, br.x) - marginCanvasPx,
-    minY: Math.min(tl.y, br.y) - marginCanvasPx,
-    maxX: Math.max(tl.x, br.x) + marginCanvasPx,
-    maxY: Math.max(tl.y, br.y) + marginCanvasPx,
+    minX: minX - marginCanvasPx,
+    minY: minY - marginCanvasPx,
+    maxX: maxX + marginCanvasPx,
+    maxY: maxY + marginCanvasPx,
   };
 }
 

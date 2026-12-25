@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Clapperboard,
   Focus,
@@ -14,12 +14,15 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import {
+  computeCanvasAffineMatrix,
+  computeTransformedSize,
+} from '../domain/transform.ts';
 import { useStudio } from '../state/studioContext.tsx';
 import {
   CollageCanvasPreview,
   type CollageCanvasPreviewHandle,
 } from './CollageCanvasPreview.tsx';
-import { CollageRenderer } from './CollageRenderer.tsx';
 
 type CanvasFocusMode = 'off' | 'dim' | 'blur';
 
@@ -65,8 +68,6 @@ export function CollageViewport({
 
   const containerRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
-  const panLayerRef = useRef<HTMLDivElement>(null);
-  const collageRootRef = useRef<HTMLDivElement>(null);
   const canvasPreviewRef = useRef<CollageCanvasPreviewHandle>(null);
   const hudZoomLabelRef = useRef<HTMLSpanElement>(null);
   const stageRectRef = useRef<{ left: number; top: number; width: number; height: number } | null>(
@@ -83,27 +84,6 @@ export function CollageViewport({
   const [isPanning, setIsPanning] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [focusMode, setFocusMode] = useState<CanvasFocusMode>('off');
-  const [gpuWarnDismissed, setGpuWarnDismissed] = useState(false);
-
-  const hasCustomCss = useMemo(
-    () =>
-      state.project.globalStyle.customCss.trim().length > 0 ||
-      state.project.items.some((item) => item.customCss.trim().length > 0),
-    [state.project.globalStyle.customCss, state.project.items],
-  );
-  const useDomEngine = hasCustomCss;
-  const isDomGpuRisk =
-    useDomEngine &&
-    (Math.max(metrics.canvasWidth, metrics.canvasHeight) > 4096 ||
-      metrics.canvasWidth * metrics.canvasHeight > 16_000_000);
-
-  const prevGpuRiskRef = useRef(isDomGpuRisk);
-  useEffect(() => {
-    if (isDomGpuRisk && !prevGpuRiskRef.current) {
-      setGpuWarnDismissed(false);
-    }
-    prevGpuRiskRef.current = isDomGpuRisk;
-  }, [isDomGpuRisk]);
 
   const pointersRef = useRef<Map<number, Point>>(new Map());
   const panStartRef = useRef<{
@@ -129,10 +109,8 @@ export function CollageViewport({
   const wheelCommitTimerRef = useRef<number | null>(null);
   const isInteractingRef = useRef(false);
   const dirtyCommitRef = useRef(false);
-  const useDomEngineRef = useRef(useDomEngine);
   effectiveScaleRef.current = effectiveScale;
   panRef.current = pan;
-  useDomEngineRef.current = useDomEngine;
 
   const hasItems = state.project.items.length > 0;
 
@@ -144,17 +122,13 @@ export function CollageViewport({
 
   const applyVisualTransform = useCallback(() => {
     rafIdRef.current = null;
-    const p = livePanRef.current;
-    const s = liveScaleRef.current;
-    if (useDomEngineRef.current) {
-      if (panLayerRef.current) {
-        panLayerRef.current.style.transform = `translate3d(${p.x}px, ${p.y}px, 0) scale(${s})`;
-      }
-    } else {
-      canvasPreviewRef.current?.setCamera(p, s, isInteractingRef.current);
-    }
+    canvasPreviewRef.current?.setCamera(
+      livePanRef.current,
+      liveScaleRef.current,
+      isInteractingRef.current,
+    );
     if (hudZoomLabelRef.current) {
-      hudZoomLabelRef.current.textContent = `${Math.round(s * 100)}%`;
+      hudZoomLabelRef.current.textContent = `${Math.round(liveScaleRef.current * 100)}%`;
     }
   }, []);
 
@@ -185,13 +159,6 @@ export function CollageViewport({
     applyVisualTransform();
     const nextPan = livePanRef.current;
     const nextScale = liveScaleRef.current;
-    if (useDomEngineRef.current && collageRootRef.current) {
-      const invScale =
-        Number.isFinite(nextScale) && nextScale > 0
-          ? Math.min(20, Math.max(0.35, Number((1 / nextScale).toFixed(3))))
-          : 1;
-      collageRootRef.current.style.setProperty('--inv-scale', String(invScale));
-    }
     if (!dirtyCommitRef.current) return;
     dirtyCommitRef.current = false;
     setPan(nextPan);
@@ -213,12 +180,15 @@ export function CollageViewport({
     liveScaleRef.current = effectiveScale;
     livePanRef.current = pan;
     applyVisualTransform();
-  }, [effectiveScale, pan, useDomEngine, applyVisualTransform]);
+  }, [effectiveScale, pan, applyVisualTransform]);
 
-  // Compute fit-to-stage scale and cache stage rect whenever canvas or stage size changes
+  // Compute fit-to-stage scale using transformed bounding box
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
+
+    const affine = computeCanvasAffineMatrix(state.project.globalStyle.transform);
+    const fitDims = computeTransformedSize(metrics.canvasWidth, metrics.canvasHeight, affine);
 
     const computeFit = () => {
       const rect = el.getBoundingClientRect();
@@ -238,7 +208,7 @@ export function CollageViewport({
       const pad = isFullscreen ? 24 : rect.width < 520 ? 20 : 48;
       const availW = Math.max(100, rect.width - pad);
       const availH = Math.max(100, rect.height - pad);
-      const next = Math.min(availW / metrics.canvasWidth, availH / metrics.canvasHeight, 1);
+      const next = Math.min(availW / fitDims.width, availH / fitDims.height, 1);
       setFitScale(Math.max(MIN_SCALE, Math.round(next * 1000) / 1000));
     };
 
@@ -250,7 +220,13 @@ export function CollageViewport({
       observer.disconnect();
       window.removeEventListener('resize', refreshStageRect);
     };
-  }, [metrics.canvasWidth, metrics.canvasHeight, isFullscreen, refreshStageRect]);
+  }, [
+    metrics.canvasWidth,
+    metrics.canvasHeight,
+    state.project.globalStyle.transform,
+    isFullscreen,
+    refreshStageRect,
+  ]);
 
   useEffect(() => {
     onEffectiveScaleChange(effectiveScale);
@@ -450,11 +426,7 @@ export function CollageViewport({
         stage.classList.remove('has-slot-hover');
       }
       let targetSlotId: string | null = null;
-      if (useDomEngineRef.current) {
-        const slotEl = target?.closest('[data-slot-id], [data-slot-cell]') as HTMLElement | null;
-        targetSlotId =
-          slotEl?.getAttribute('data-slot-id') ?? slotEl?.getAttribute('data-slot-cell') ?? null;
-      } else if (rect) {
+      if (rect) {
         targetSlotId =
           canvasPreviewRef.current?.hitTest(
             e.clientX - rect.left,
@@ -475,7 +447,7 @@ export function CollageViewport({
 
   const handleStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!pointersRef.current.has(e.pointerId)) {
-      if (pointersRef.current.size === 0 && !useDomEngineRef.current && e.pointerType === 'mouse') {
+      if (pointersRef.current.size === 0 && e.pointerType === 'mouse') {
         const rect = stageRectRef.current;
         if (rect && stageRef.current) {
           const hit = canvasPreviewRef.current?.hitTest(
@@ -556,25 +528,23 @@ export function CollageViewport({
       dispatch({ type: 'SELECT_SLOT', slotId });
       if (slotId) {
         onSelectSlotFromCanvas?.(slotId);
-        if (!useDomEngineRef.current) {
-          const now = Date.now();
-          const prevTap = lastTapRef.current;
-          if (
-            prevTap &&
-            prevTap.slotId === slotId &&
-            now - prevTap.time <= DOUBLE_TAP_MS &&
-            Math.hypot(e.clientX - prevTap.client.x, e.clientY - prevTap.client.y) <=
-              DOUBLE_TAP_SLOP_PX
-          ) {
-            lastTapRef.current = null;
-            openImagePickerForSlot(slotId);
-          } else {
-            lastTapRef.current = {
-              time: now,
-              slotId,
-              client: { x: e.clientX, y: e.clientY },
-            };
-          }
+        const now = Date.now();
+        const prevTap = lastTapRef.current;
+        if (
+          prevTap &&
+          prevTap.slotId === slotId &&
+          now - prevTap.time <= DOUBLE_TAP_MS &&
+          Math.hypot(e.clientX - prevTap.client.x, e.clientY - prevTap.client.y) <=
+            DOUBLE_TAP_SLOP_PX
+        ) {
+          lastTapRef.current = null;
+          openImagePickerForSlot(slotId);
+        } else {
+          lastTapRef.current = {
+            time: now,
+            slotId,
+            client: { x: e.clientX, y: e.clientY },
+          };
         }
       } else {
         lastTapRef.current = null;
@@ -616,7 +586,6 @@ export function CollageViewport({
     dispatch({ type: 'SET_ZOOM', zoom: 0 });
   };
 
-  const isTransparent = state.project.globalStyle.background.type === 'transparent';
   const selectedLabel = selectedSlot
     ? selectedSlot.tmdb?.title ||
       selectedSlot.rawQuery ||
@@ -678,15 +647,11 @@ export function CollageViewport({
                   {metrics.canvasWidth}×{metrics.canvasHeight} · {metrics.cols}×{metrics.rows}
                 </span>
                 <span
-                  className={`hud-engine-badge ${useDomEngine ? (isDomGpuRisk ? 'is-warn' : 'is-css') : 'is-gpu'}`}
-                  data-engine-badge={useDomEngine ? 'dom' : 'gpu'}
-                  title={
-                    useDomEngine
-                      ? 'Rendering DOM attivo per applicare il Custom CSS live'
-                      : 'Rendering Canvas 2D accelerato GPU (memoria costante)'
-                  }
+                  className="hud-engine-badge is-gpu"
+                  data-engine-badge="gpu"
+                  title="Rendering Canvas 2D accelerato GPU (memoria costante)"
                 >
-                  {useDomEngine ? 'CSS live' : 'GPU'}
+                  GPU
                 </span>
               </div>
 
@@ -769,70 +734,19 @@ export function CollageViewport({
               </div>
             </div>
 
-            {isDomGpuRisk && !gpuWarnDismissed && (
-              <div className="stage-gpu-warning" role="status">
-                <span>
-                  CSS live attivo su canvas grande ({metrics.canvasWidth}×{metrics.canvasHeight}px): su mobile/tablet la memoria GPU potrebbe essere limitata.
-                </span>
-                <button
-                  type="button"
-                  className="stage-gpu-warning-close"
-                  aria-label="Chiudi avviso memoria GPU"
-                  onClick={() => setGpuWarnDismissed(true)}
-                >
-                  <X size={14} />
-                </button>
-              </div>
-            )}
-
-            {useDomEngine ? (
-              <div
-                ref={panLayerRef}
-                className="collage-pan-layer"
-                style={{
-                  transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${effectiveScale})`,
-                }}
-              >
-                <div
-                  className={['collage-frame', isTransparent ? 'checkerboard' : '']
-                    .filter(Boolean)
-                    .join(' ')}
-                  style={{
-                    width: `${metrics.canvasWidth}px`,
-                    height: `${metrics.canvasHeight}px`,
-                  }}
-                >
-                  <CollageRenderer
-                    ref={collageRootRef}
-                    project={state.project}
-                    metrics={metrics}
-                    settings={state.settings}
-                    localAssetUrls={localAssetUrls}
-                    scopeId={`preview-${state.project.id}`}
-                    interactive
-                    enableNativeDrag={false}
-                    selectedSlotId={state.selectedSlotId}
-                    focusMode={focusMode}
-                    selectionScale={effectiveScale}
-                    onDoubleClickSlot={openImagePickerForSlot}
-                  />
-                </div>
-              </div>
-            ) : (
-              <CollageCanvasPreview
-                ref={canvasPreviewRef}
-                project={state.project}
-                metrics={metrics}
-                settings={state.settings}
-                localAssetUrls={localAssetUrls}
-                stageWidth={stageSize.width}
-                stageHeight={stageSize.height}
-                initialPan={pan}
-                initialScale={effectiveScale}
-                selectedSlotId={state.selectedSlotId}
-                focusMode={focusMode}
-              />
-            )}
+            <CollageCanvasPreview
+              ref={canvasPreviewRef}
+              project={state.project}
+              metrics={metrics}
+              settings={state.settings}
+              localAssetUrls={localAssetUrls}
+              stageWidth={stageSize.width}
+              stageHeight={stageSize.height}
+              initialPan={pan}
+              initialScale={effectiveScale}
+              selectedSlotId={state.selectedSlotId}
+              focusMode={focusMode}
+            />
           </>
         )}
       </div>

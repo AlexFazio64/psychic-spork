@@ -3,11 +3,11 @@ import {
   AlignCenter,
   AlignLeft,
   AlignRight,
-  Code2,
   Grid3X3,
   Image as ImageIcon,
   Italic,
   Paintbrush,
+  Rotate3D,
   RotateCcw,
 } from 'lucide-react';
 import {
@@ -17,6 +17,11 @@ import {
 import { GOOGLE_FONT_GROUPS } from '../domain/fonts.ts';
 import { CANVAS_PRESETS } from '../domain/layout.ts';
 import { convertUnitValue, hasStyleOverride, resolveSlotStyle } from '../domain/styles.ts';
+import {
+  CANVAS_TRANSFORM_PRESETS,
+  DEFAULT_CANVAS_TRANSFORM,
+  type CanvasTransform,
+} from '../domain/transform.ts';
 import {
   createUniformRadius,
   createUniformSpacing,
@@ -41,7 +46,7 @@ import { useStudio } from '../state/studioContext.tsx';
 import { FontPreviewChip } from './FontPreviewChip.tsx';
 import { NumericField, NumericInput, UnitSwitch } from './NumericField.tsx';
 
-export type InspectorTab = 'grid' | 'style' | 'css';
+export type InspectorTab = 'grid' | 'style';
 
 export interface InspectorJumpRequest {
   tab: InspectorTab;
@@ -53,16 +58,6 @@ const POSITIONS = [
   '0% 0%', '50% 0%', '100% 0%',
   '0% 50%', '50% 50%', '100% 50%',
   '0% 100%', '50% 100%', '100% 100%',
-];
-
-const SELECTOR_CHIPS = [
-  '.collage-root',
-  '.collage-grid',
-  '.collage-cell',
-  '.collage-slot',
-  '.collage-img',
-  '.collage-caption',
-  '.collage-caption-year',
 ];
 
 interface RightInspectorProps {
@@ -193,15 +188,6 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
         >
           <Paintbrush size={13} />
           <span>Stile</span>
-        </button>
-        <button
-          role="tab"
-          aria-selected={tab === 'css'}
-          className={`panel-tab ${tab === 'css' ? 'active' : ''}`}
-          onClick={() => setTab('css')}
-        >
-          <Code2 size={13} />
-          <span>CSS</span>
         </button>
       </div>
 
@@ -483,6 +469,122 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
                   </div>
                 </>
               )}
+            </section>
+
+            <section className="section">
+              <div className="inline-row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                <h3 className="section-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, margin: 0 }}>
+                  <Rotate3D size={13} />
+                  <span>Inclinazione e rotazione</span>
+                </h3>
+                {globalStyle.transform && globalStyle.transform.preset !== 'none' && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() =>
+                      dispatch({
+                        type: 'UPDATE_GLOBAL_STYLE',
+                        patch: { transform: { ...DEFAULT_CANVAS_TRANSFORM } },
+                      })
+                    }
+                  >
+                    <RotateCcw size={12} />
+                    <span>Reset</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="filter-chips" role="group" aria-label="Preset inclinazione griglia">
+                {CANVAS_TRANSFORM_PRESETS.map((p) => {
+                  const activePreset = globalStyle.transform?.preset ?? 'none';
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className={`chip-btn ${activePreset === p.id ? 'active' : ''}`}
+                      onClick={() =>
+                        dispatch({
+                          type: 'UPDATE_GLOBAL_STYLE',
+                          patch: { transform: { ...p.transform } },
+                        })
+                      }
+                    >
+                      {p.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {typeof globalStyle.transform?.angle === 'number' && globalStyle.transform.angle !== 0 && (
+                <p className="field-hint" style={{ margin: 0 }}>
+                  Proiezione ortografica attiva ({globalStyle.transform.angle}° su asse{' '}
+                  {globalStyle.transform.axisX ?? 0}, {globalStyle.transform.axisY ?? 0},{' '}
+                  {globalStyle.transform.axisZ ?? 0}). Muovi gli slider per personalizzare X/Y/Z.
+                </p>
+              )}
+
+              {(() => {
+                const t: CanvasTransform = globalStyle.transform ?? DEFAULT_CANVAS_TRANSFORM;
+                const updateAxis = (patch: Partial<Pick<CanvasTransform, 'rotateX' | 'rotateY' | 'rotateZ'>>) => {
+                  dispatch({
+                    type: 'UPDATE_GLOBAL_STYLE',
+                    patch: {
+                      transform: {
+                        preset: 'custom',
+                        rotateX: patch.rotateX ?? t.rotateX ?? 0,
+                        rotateY: patch.rotateY ?? t.rotateY ?? 0,
+                        rotateZ: patch.rotateZ ?? t.rotateZ ?? 0,
+                      },
+                    },
+                  });
+                };
+                return (
+                  <div className="field" style={{ gap: 8 }}>
+                    <label className="field">
+                      <span className="field-label">
+                        <span>Inclinazione X</span>
+                        <span>{t.rotateX}°</span>
+                      </span>
+                      <input
+                        type="range"
+                        aria-label="Inclinazione asse X"
+                        min={-70}
+                        max={70}
+                        value={t.rotateX}
+                        onChange={(e) => updateAxis({ rotateX: Number(e.target.value) })}
+                      />
+                    </label>
+                    <label className="field">
+                      <span className="field-label">
+                        <span>Inclinazione Y</span>
+                        <span>{t.rotateY}°</span>
+                      </span>
+                      <input
+                        type="range"
+                        aria-label="Inclinazione asse Y"
+                        min={-70}
+                        max={70}
+                        value={t.rotateY}
+                        onChange={(e) => updateAxis({ rotateY: Number(e.target.value) })}
+                      />
+                    </label>
+                    <label className="field">
+                      <span className="field-label">
+                        <span>Rotazione Z</span>
+                        <span>{t.rotateZ}°</span>
+                      </span>
+                      <input
+                        type="range"
+                        aria-label="Rotazione asse Z"
+                        min={-180}
+                        max={180}
+                        value={t.rotateZ}
+                        onChange={(e) => updateAxis({ rotateZ: Number(e.target.value) })}
+                      />
+                    </label>
+                  </div>
+                );
+              })()}
             </section>
 
             <section className="section">
@@ -2522,94 +2624,6 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
                   )}
                 </>
               )}
-            </section>
-          </>
-        )}
-
-        {tab === 'css' && (
-          <>
-            <section className="section">
-              <div className="field">
-                <span className="field-label">Selettori isolati disponibili</span>
-                <div className="filter-chips">
-                  {SELECTOR_CHIPS.map((sel) => (
-                    <button
-                      key={sel}
-                      type="button"
-                      className="selector-chip"
-                      onClick={() =>
-                        dispatch({
-                          type: 'UPDATE_GLOBAL_STYLE',
-                          patch: {
-                            customCss: `${globalStyle.customCss}${globalStyle.customCss ? '\n' : ''}${sel} {\n  \n}`,
-                          },
-                        })
-                      }
-                    >
-                      {sel}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="notice info" style={{ fontSize: 11.5 }}>
-                <span>
-                  Lascia vuoto il campo per non applicare regole. Tutte le regole scritte sono
-                  automaticamente isolate sul collage e non alterano la UI dell&apos;editor. Puoi
-                  anche caricare altri font di Google Fonts in alto nel CSS globale con{' '}
-                  <code>@import url(&apos;https://fonts.googleapis.com/css2?family=...&apos;);</code>
-                </span>
-              </div>
-            </section>
-
-            <section className="section">
-              <label className="field">
-                <span className="field-label">CSS custom globale</span>
-                <textarea
-                  className="textarea mono"
-                  rows={7}
-                  placeholder={'.collage-slot {\n  filter: contrast(1.06);\n}'}
-                  value={globalStyle.customCss}
-                  onChange={(e) =>
-                    dispatch({
-                      type: 'UPDATE_GLOBAL_STYLE',
-                      patch: { customCss: e.target.value },
-                    })
-                  }
-                />
-              </label>
-            </section>
-
-            <section className="section">
-              <label className="field">
-                <span className="field-label">
-                  <span>
-                    CSS singolo slot{' '}
-                    {selectedSlot
-                      ? `(${selectedSlot.tmdb?.title || selectedSlot.rawQuery || 'slot'})`
-                      : ''}
-                  </span>
-                </span>
-                <textarea
-                  className="textarea mono"
-                  rows={5}
-                  disabled={!selectedSlot}
-                  placeholder={
-                    selectedSlot
-                      ? 'filter: grayscale(100%);\nbox-shadow: 0 0 0 4px #e0a33b;'
-                      : 'Seleziona uno slot nella griglia'
-                  }
-                  value={selectedSlot?.customCss ?? ''}
-                  onChange={(e) => {
-                    if (!selectedSlot) return;
-                    dispatch({
-                      type: 'UPDATE_SLOT_CUSTOM_CSS',
-                      slotId: selectedSlot.slotId,
-                      css: e.target.value,
-                    });
-                  }}
-                />
-              </label>
             </section>
           </>
         )}
