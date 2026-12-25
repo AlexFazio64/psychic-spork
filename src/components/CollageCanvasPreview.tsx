@@ -9,6 +9,7 @@ import { buildTmdbImageUrl } from '../api/tmdb.ts';
 import { buildAmbientColorGrid } from '../domain/colorSort.ts';
 import { ensureGoogleFontsLoaded } from '../domain/fonts.ts';
 import type { GridMetrics } from '../domain/layout.ts';
+import { computeCanvasAffineMatrix, isIdentityAffine } from '../domain/transform.ts';
 import type { AppSettings, Project } from '../domain/types.ts';
 import {
   drawSingleSlot,
@@ -280,19 +281,26 @@ const CollageCanvasPreviewInner = React.forwardRef<
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, stW, stH);
 
-    const destW = met.canvasWidth * scale;
-    const destH = met.canvasHeight * scale;
-    const destX = stW / 2 + pan.x - destW / 2;
-    const destY = stH / 2 + pan.y - destH / 2;
+    const affine = computeCanvasAffineMatrix(proj.globalStyle.transform);
+    const hasTransform = !isIdentityAffine(affine);
+    const applyCameraToCtx = (targetCtx: AnyCanvas2DContext) => {
+      targetCtx.translate(stW / 2 + pan.x, stH / 2 + pan.y);
+      targetCtx.scale(scale, scale);
+      if (hasTransform) {
+        targetCtx.transform(affine.a, affine.b, affine.c, affine.d, 0, 0);
+      }
+      targetCtx.translate(-met.canvasWidth / 2, -met.canvasHeight / 2);
+    };
 
     // Subtle frame shadow painted directly in viewport space (zero 31MP GPU layer)
     ctx.save();
+    applyCameraToCtx(ctx);
     ctx.shadowColor = 'rgba(0, 0, 0, 0.58)';
     ctx.shadowBlur = 28;
     ctx.shadowOffsetY = 10;
     ctx.fillStyle =
       proj.globalStyle.background.type === 'transparent' ? 'rgba(0,0,0,0.01)' : '#0a0a0c';
-    ctx.fillRect(destX, destY, destW, destH);
+    ctx.fillRect(0, 0, met.canvasWidth, met.canvasHeight);
     ctx.restore();
 
     const cache = cacheRef.current;
@@ -310,6 +318,7 @@ const CollageCanvasPreviewInner = React.forwardRef<
           pan,
           scale,
           drawMargin,
+          affine,
         )
       : null;
 
@@ -344,6 +353,7 @@ const CollageCanvasPreviewInner = React.forwardRef<
           pan,
           scale,
           0,
+          affine,
         );
         const viewCenterX = (tightBounds.minX + tightBounds.maxX) / 2;
         const viewCenterY = (tightBounds.minY + tightBounds.maxY) / 2;
@@ -390,10 +400,6 @@ const CollageCanvasPreviewInner = React.forwardRef<
       }
 
       ctx.save();
-      ctx.beginPath();
-      ctx.rect(destX, destY, destW, destH);
-      ctx.clip();
-
       const selGeom = selId ? geoms.find((g) => g.slotId === selId) : undefined;
       const shouldBlurCrisp = fMode === 'blur' && Boolean(selGeom) && 'filter' in ctx;
 
@@ -410,11 +416,10 @@ const CollageCanvasPreviewInner = React.forwardRef<
           blurCtx.save();
           blurCtx.setTransform(1, 0, 0, 1, 0, 0);
           blurCtx.clearRect(0, 0, blurW, blurH);
+          applyCameraToCtx(blurCtx);
           blurCtx.beginPath();
-          blurCtx.rect(destX, destY, destW, destH);
+          blurCtx.rect(0, 0, met.canvasWidth, met.canvasHeight);
           blurCtx.clip();
-          blurCtx.translate(destX, destY);
-          blurCtx.scale(scale, scale);
           blurCtx.imageSmoothingEnabled = true;
           blurCtx.imageSmoothingQuality = 'high';
           renderCollageScene(blurCtx, proj, met, {
@@ -439,12 +444,13 @@ const CollageCanvasPreviewInner = React.forwardRef<
           ctx.restore();
         }
 
-        // Uniform dim scrim matching sceneCache path
+        // Uniform dim scrim in transformed collage space matching sceneCache path
+        applyCameraToCtx(ctx);
+        ctx.beginPath();
+        ctx.rect(0, 0, met.canvasWidth, met.canvasHeight);
+        ctx.clip();
         ctx.fillStyle = 'rgba(8, 8, 10, 0.66)';
-        ctx.fillRect(destX, destY, destW, destH);
-
-        ctx.translate(destX, destY);
-        ctx.scale(scale, scale);
+        ctx.fillRect(0, 0, met.canvasWidth, met.canvasHeight);
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
 
@@ -464,8 +470,10 @@ const CollageCanvasPreviewInner = React.forwardRef<
           }
         }
       } else {
-        ctx.translate(destX, destY);
-        ctx.scale(scale, scale);
+        applyCameraToCtx(ctx);
+        ctx.beginPath();
+        ctx.rect(0, 0, met.canvasWidth, met.canvasHeight);
+        ctx.clip();
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
 
@@ -484,18 +492,18 @@ const CollageCanvasPreviewInner = React.forwardRef<
       }
       ctx.restore();
     } else if (sceneCache) {
-      // Fast 60-120fps single-blit path
+      // Fast 60-120fps single-blit path (works identically for flat & isometric/tilted collages!)
       ctx.save();
+      applyCameraToCtx(ctx);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = interacting ? 'medium' : 'high';
       if (fMode === 'blur' && selId && 'filter' in ctx) {
         ctx.filter = 'blur(3.5px)';
-        ctx.drawImage(sceneCache, destX, destY, destW, destH);
+        ctx.drawImage(sceneCache, 0, 0, met.canvasWidth, met.canvasHeight);
         ctx.filter = 'none';
       } else {
-        ctx.drawImage(sceneCache, destX, destY, destW, destH);
+        ctx.drawImage(sceneCache, 0, 0, met.canvasWidth, met.canvasHeight);
       }
-      ctx.restore();
 
       // Overlay scrim + crisp selected/hover slot in collage coordinates
       const selGeom = selId ? geoms.find((g) => g.slotId === selId) : undefined;
@@ -503,19 +511,14 @@ const CollageCanvasPreviewInner = React.forwardRef<
       const hovGeom = hovId && hovId !== selId ? geoms.find((g) => g.slotId === hovId) : undefined;
 
       if (selGeom && fMode !== 'off') {
-        ctx.save();
         ctx.fillStyle = fMode === 'blur' ? 'rgba(8, 8, 10, 0.66)' : 'rgba(8, 8, 10, 0.6)';
-        ctx.fillRect(destX, destY, destW, destH);
-        ctx.restore();
+        ctx.fillRect(0, 0, met.canvasWidth, met.canvasHeight);
       }
 
       if ((selGeom || hovGeom) && cache) {
-        ctx.save();
         ctx.beginPath();
-        ctx.rect(destX, destY, destW, destH);
+        ctx.rect(0, 0, met.canvasWidth, met.canvasHeight);
         ctx.clip();
-        ctx.translate(destX, destY);
-        ctx.scale(scale, scale);
 
         if (selGeom) {
           const item = proj.items[selGeom.itemIndex];
@@ -533,8 +536,8 @@ const CollageCanvasPreviewInner = React.forwardRef<
             drawSlotHighlight(ctx, proj, met, item, hovGeom, scale, 'hover');
           }
         }
-        ctx.restore();
       }
+      ctx.restore();
     }
 
     ctx.restore();
@@ -553,9 +556,16 @@ const CollageCanvasPreviewInner = React.forwardRef<
         scheduleDraw();
       },
       hitTest(stageX: number, stageY: number, updateHover = true): string | null {
-        const { metrics: met, geometries: geoms, selectedSlotId: selId, stageWidth: stW, stageHeight: stH } =
-          latestRef.current;
+        const {
+          project: proj,
+          metrics: met,
+          geometries: geoms,
+          selectedSlotId: selId,
+          stageWidth: stW,
+          stageHeight: stH,
+        } = latestRef.current;
         const { pan, scale } = cameraRef.current;
+        const affine = computeCanvasAffineMatrix(proj.globalStyle.transform);
         const pt = screenToCanvasPoint(
           stageX,
           stageY,
@@ -565,6 +575,7 @@ const CollageCanvasPreviewInner = React.forwardRef<
           met.canvasHeight,
           pan,
           scale,
+          affine,
         );
         const hit = hitTestSlot(pt.x, pt.y, geoms, selId);
         if (updateHover && hoveredSlotIdRef.current !== hit) {
@@ -749,14 +760,23 @@ const CollageCanvasPreviewInner = React.forwardRef<
     scheduleDraw();
   }, [project, metrics, localAssetUrls, baseTmdbSize, scheduleDraw]);
 
-  // Sync camera & redraw when viewport size, selection, or focusMode changes
+  // Sync camera & redraw when viewport size, selection, transform, or focusMode changes
   useEffect(() => {
     if (!cameraRef.current.interacting) {
       cameraRef.current.pan = initialPan;
       cameraRef.current.scale = initialScale;
     }
     scheduleDraw();
-  }, [initialPan, initialScale, stageWidth, stageHeight, selectedSlotId, focusMode, scheduleDraw]);
+  }, [
+    initialPan,
+    initialScale,
+    stageWidth,
+    stageHeight,
+    selectedSlotId,
+    focusMode,
+    project.globalStyle.transform,
+    scheduleDraw,
+  ]);
 
   const rootClassName = [
     'collage-root',

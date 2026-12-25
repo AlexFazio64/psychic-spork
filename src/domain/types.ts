@@ -179,6 +179,7 @@ export interface GlobalStyle {
   objectPosition: string;
   caption: CaptionStyle;
   yearBadge: YearBadgeStyle;
+  transform?: import('./transform.ts').CanvasTransform;
   customCss: string;
 }
 

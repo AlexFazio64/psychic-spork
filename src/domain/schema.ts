@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isKnownFontId } from './fonts.ts';
+import { tryParseLegacyTransformCss } from './transform.ts';
 import {
   createDefaultCaptionStyle,
   createDefaultGlobalStyle,
@@ -312,6 +313,17 @@ const yearBadgeSchema = z.object({
   borderRadiusUnit: sizeUnitSchema,
 });
 
+const canvasTransformSchema = z.object({
+  preset: z.enum(['none', 'isometric', 'tilt-left', 'tilt-right', 'rotate-tilt', 'custom']),
+  rotateX: z.number().finite().min(-75).max(75),
+  rotateY: z.number().finite().min(-75).max(75),
+  rotateZ: z.number().finite().min(-180).max(180),
+  axisX: z.number().finite().min(-10).max(10).optional(),
+  axisY: z.number().finite().min(-10).max(10).optional(),
+  axisZ: z.number().finite().min(-10).max(10).optional(),
+  angle: z.number().finite().min(-180).max(180).optional(),
+});
+
 const globalStyleSchema = z.object({
   background: backgroundStyleSchema,
   outerPadding: boxSpacingSchema,
@@ -329,7 +341,8 @@ const globalStyleSchema = z.object({
   objectPosition: z.string().max(64),
   caption: captionStyleSchema,
   yearBadge: yearBadgeSchema.default(() => createDefaultYearBadgeStyle()),
-  customCss: z.string().max(50_000),
+  transform: canvasTransformSchema.optional(),
+  customCss: z.string().max(50_000).default(''),
 });
 
 const slotStyleOverrideSchema = z.object({
@@ -445,7 +458,15 @@ export function parseProjectJson(input: unknown): ParseProjectResult {
     };
   }
 
-  return { ok: true, project: parsed.data };
+  const project = parsed.data;
+  if (!project.globalStyle.transform && project.globalStyle.customCss) {
+    const migrated = tryParseLegacyTransformCss(project.globalStyle.customCss);
+    if (migrated) {
+      project.globalStyle.transform = migrated;
+    }
+  }
+
+  return { ok: true, project };
 }
 
 /**

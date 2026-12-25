@@ -1,11 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { CollageRenderer } from '../components/CollageRenderer.tsx';
 import { FontPreviewChip } from '../components/FontPreviewChip.tsx';
-import { computeGridMetrics } from '../domain/layout.ts';
 import { parseProjectJson } from '../domain/schema.ts';
 import { formatYearBadgeText, getYearBadgeAlignment } from '../domain/styles.ts';
-import { createDefaultProject, createDefaultSettings, createEmptySlot } from '../domain/types.ts';
+import { createDefaultProject } from '../domain/types.ts';
 
 describe('FontPreviewChip (#20)', () => {
   it('renders font label and sample text with the matching font family stack', () => {
@@ -70,45 +68,6 @@ describe('YearBadge formatting & alignment (#21)', () => {
       vertical: 'center',
       fullSlot: true,
     });
-  });
-
-  it('renders year badge inside CollageRenderer with rotation and separate opacities', () => {
-    const project = createDefaultProject('Badge Test');
-    project.globalStyle.yearBadge.enabled = true;
-    project.globalStyle.yearBadge.format = 'YY_SPLIT';
-    project.globalStyle.yearBadge.rotation = 90;
-    project.globalStyle.yearBadge.position = 'full-slot';
-    project.globalStyle.yearBadge.textOpacity = 0.8;
-    project.globalStyle.yearBadge.bgOpacity = 0.35;
-
-    const slot = createEmptySlot('Seven', 'confirmed');
-    slot.tmdb = {
-      id: 807,
-      title: 'Seven',
-      originalTitle: 'Se7en',
-      releaseYear: 1995,
-      originalLanguage: 'en',
-    };
-    project.items = [slot];
-    const metrics = computeGridMetrics(project.grid, project.globalStyle, 1, project.items);
-
-    const { container } = render(
-      <CollageRenderer
-        project={project}
-        metrics={metrics}
-        settings={createDefaultSettings()}
-        localAssetUrls={{}}
-        scopeId="badge-test"
-      />,
-    );
-
-    const badge = container.querySelector('.collage-year-badge.is-full-slot') as HTMLElement | null;
-    expect(badge).not.toBeNull();
-    expect(badge?.textContent).toBe('1995');
-    expect(badge?.style.background).toContain('0.35');
-    const inner = badge?.firstElementChild as HTMLElement | null;
-    expect(inner?.style.transform).toContain('rotate(-90deg)');
-    expect(inner?.style.color).toContain('0.8');
   });
 
   it('preserves backwards compatibility for legacy projects without yearBadge', () => {

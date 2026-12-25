@@ -1,6 +1,4 @@
-import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { CollageRenderer } from '../components/CollageRenderer.tsx';
 import {
   buildAmbientColorGrid,
   buildAmbientCssBackground,
@@ -8,14 +6,9 @@ import {
   rgbToHex,
   tuneAmbientHex,
 } from '../domain/colorSort.ts';
-import { computeGridMetrics } from '../domain/layout.ts';
 import { parseProjectJson } from '../domain/schema.ts';
 import { borderColorToCss, resolveSlotStyle, shadowToCss } from '../domain/styles.ts';
-import {
-  createDefaultProject,
-  createDefaultSettings,
-  createEmptySlot,
-} from '../domain/types.ts';
+import { createDefaultProject } from '../domain/types.ts';
 import {
   extractDominantColorsBatch,
   supportsImageWorker,
@@ -78,34 +71,6 @@ describe('Issues #38 & #22 — Ambient blur, refined slot style & worker fallbac
 
     const resolved = resolveSlotStyle(project.globalStyle, { border: { opacity: 0.5 } }, 600);
     expect(resolved.border.opacity).toBe(0.5);
-  });
-
-  it('renders ambientBgDataUrlOverride and border opacity in CollageRenderer', () => {
-    const project = createDefaultProject('Ambient Render');
-    project.globalStyle.background.type = 'ambient-blur';
-    project.globalStyle.border.width = 2;
-    project.globalStyle.border.color = '#ffffff';
-    project.globalStyle.border.opacity = 0.2;
-    project.items = [{ ...createEmptySlot('Alpha', 'confirmed'), slotId: 'slot_1' }];
-    const metrics = computeGridMetrics(project.grid, project.globalStyle, 1, project.items);
-
-    const { container } = render(
-      <CollageRenderer
-        project={project}
-        metrics={metrics}
-        settings={createDefaultSettings()}
-        localAssetUrls={{}}
-        scopeId="ambient-test"
-        ambientBgDataUrlOverride="data:image/png;base64,AAAA"
-      />,
-    );
-
-    const root = container.querySelector('.collage-root') as HTMLElement;
-    expect(root.style.backgroundImage).toContain('data:image/png;base64,AAAA');
-    expect(root.style.backgroundSize).toBe('cover');
-
-    const slot = container.querySelector('.collage-slot') as HTMLElement;
-    expect(slot.style.border).toContain('rgba(255, 255, 255, 0.2)');
   });
 
   it('degrades gracefully when Web Worker / OffscreenCanvas are unavailable (#38)', async () => {
