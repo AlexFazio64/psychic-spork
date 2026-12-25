@@ -14,16 +14,42 @@ export interface DeviceVramBudget {
   tier: DeviceTier;
   baseBudgetBytes: number;
   hdBudgetBytes: number;
+  hdMaxWidth: number;
+  maxVisibleHdSlots: number;
   maxSceneCacheSide: number;
   maxDpr: number;
+}
+
+export const TMDB_NATIVE_WIDTH: Record<TmdbPreviewSize, number> = {
+  w185: 185,
+  w342: 342,
+  w500: 500,
+  w780: 780,
+  original: 2000,
+};
+
+/**
+ * Calcola la larghezza massima sicura per ogni bitmap del tier `base` in modo che
+ * TUTTI gli slot del progetto entrino simultaneamente nel budget VRAM `base` (<= 78%)
+ * senza mai innescare cicli di eviction/reload.
+ */
+export function computeSafeBaseMaxWidth(
+  totalSlots: number,
+  baseBudgetBytes: number,
+): number {
+  const safeSlots = Math.max(1, totalSlots);
+  const maxW = Math.floor(Math.sqrt((baseBudgetBytes * 0.78) / (6 * safeSlots)));
+  return Math.max(160, Math.min(780, maxW));
 }
 
 export function getDeviceVramBudget(): DeviceVramBudget {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') {
     return {
       tier: 'high',
-      baseBudgetBytes: 72 * 1024 * 1024,
-      hdBudgetBytes: 160 * 1024 * 1024,
+      baseBudgetBytes: 112 * 1024 * 1024,
+      hdBudgetBytes: 240 * 1024 * 1024,
+      hdMaxWidth: 2000,
+      maxVisibleHdSlots: 36,
       maxSceneCacheSide: 2048,
       maxDpr: 2,
     };
@@ -37,8 +63,10 @@ export function getDeviceVramBudget(): DeviceVramBudget {
   if ((typeof deviceMemory === 'number' && deviceMemory <= 4) || (isCoarse && minViewportSide < 600)) {
     return {
       tier: 'low',
-      baseBudgetBytes: 36 * 1024 * 1024,
-      hdBudgetBytes: 48 * 1024 * 1024,
+      baseBudgetBytes: 44 * 1024 * 1024,
+      hdBudgetBytes: 64 * 1024 * 1024,
+      hdMaxWidth: 1080,
+      maxVisibleHdSlots: 14,
       maxSceneCacheSide: 1440,
       maxDpr: 1.75,
     };
@@ -47,8 +75,10 @@ export function getDeviceVramBudget(): DeviceVramBudget {
   if ((typeof deviceMemory === 'number' && deviceMemory <= 6) || isCoarse) {
     return {
       tier: 'mid',
-      baseBudgetBytes: 76 * 1024 * 1024,
-      hdBudgetBytes: 96 * 1024 * 1024,
+      baseBudgetBytes: 96 * 1024 * 1024,
+      hdBudgetBytes: 128 * 1024 * 1024,
+      hdMaxWidth: 1440,
+      maxVisibleHdSlots: 24,
       maxSceneCacheSide: 1800,
       maxDpr: 2,
     };
@@ -56,8 +86,10 @@ export function getDeviceVramBudget(): DeviceVramBudget {
 
   return {
     tier: 'high',
-    baseBudgetBytes: 96 * 1024 * 1024,
-    hdBudgetBytes: 180 * 1024 * 1024,
+    baseBudgetBytes: 112 * 1024 * 1024,
+    hdBudgetBytes: 240 * 1024 * 1024,
+    hdMaxWidth: 2000,
+    maxVisibleHdSlots: 36,
     maxSceneCacheSide: 2048,
     maxDpr: 2,
   };
@@ -102,6 +134,7 @@ interface CacheEntry extends LoadedDrawable {
   key: string;
   filePath?: string;
   tmdbSize?: TmdbPreviewSize;
+  capped?: boolean;
   bytes: number;
 }
 
@@ -110,6 +143,7 @@ export interface PreviewImageCacheOptions {
   hdBudgetBytes: number;
   maxConcurrent?: number;
   baseMaxWidth?: number;
+  hdMaxWidth?: number;
   loader?: (url: string, options: { maxWidth?: number; fallbackUrl?: string }) => Promise<LoadedDrawable | null>;
 }
 
@@ -199,6 +233,7 @@ interface ResolvedRequestInfo {
   fallbackUrl?: string;
   filePath?: string;
   tmdbSize?: TmdbPreviewSize;
+  capped?: boolean;
 }
 
 function resolveSlotRequest(
@@ -207,6 +242,7 @@ function resolveSlotRequest(
   tier: 'base' | 'hd',
   tmdbSize: TmdbPreviewSize,
   baseMaxWidth?: number,
+  hdMaxWidth?: number,
 ): ResolvedRequestInfo | null {
   const img = item.image;
   if (!img) return null;
@@ -215,10 +251,12 @@ function resolveSlotRequest(
     const url =
       (img.localAssetId && localAssetUrls[img.localAssetId]) || img.embeddedDataUrl || null;
     if (!url) return null;
+    const cap = tier === 'base' ? baseMaxWidth ?? 360 : hdMaxWidth ?? 1600;
     return {
-      key: `local:${img.localAssetId ?? item.slotId}:${tier}`,
+      key: `local:${img.localAssetId ?? item.slotId}:${tier}:${cap}`,
       url,
-      maxWidth: tier === 'base' ? baseMaxWidth ?? 360 : 1200,
+      maxWidth: cap,
+      capped: tier === 'base',
     };
   }
 
@@ -228,22 +266,43 @@ function resolveSlotRequest(
       tmdbSize !== 'w780'
         ? ensureCorsImageUrl(img.previewUrl || buildTmdbImageUrl(img.filePath, 'w780'))
         : undefined;
+    const nativeW = TMDB_NATIVE_WIDTH[tmdbSize];
+
+    if (tier === 'base') {
+      const effectiveBaseMax = baseMaxWidth ?? 342;
+      const isCapped = effectiveBaseMax < nativeW;
+      return {
+        key: isCapped
+          ? `tmdb:${img.filePath}:${tmdbSize}:b${effectiveBaseMax}`
+          : `tmdb:${img.filePath}:${tmdbSize}`,
+        url,
+        fallbackUrl,
+        filePath: img.filePath,
+        tmdbSize,
+        capped: isCapped,
+        // Always cap base decode to min(nativeW, effectiveBaseMax) so w780 fallback URLs never blow up base budget
+        maxWidth: Math.min(nativeW, effectiveBaseMax),
+      };
+    }
+
     return {
       key: `tmdb:${img.filePath}:${tmdbSize}`,
       url,
       fallbackUrl,
       filePath: img.filePath,
       tmdbSize,
-      // On small collages (<=25) base tier is w780: keep full sharpness so zoom-in needs zero extra download
-      maxWidth: tier === 'base' && tmdbSize !== 'w780' ? baseMaxWidth ?? 342 : undefined,
+      capped: false,
+      maxWidth: hdMaxWidth,
     };
   }
 
   if (img.url) {
+    const cap = tier === 'base' ? baseMaxWidth ?? 360 : hdMaxWidth ?? 1600;
     return {
-      key: `remote:${img.url}:${tier}`,
+      key: `remote:${img.url}:${tier}:${cap}`,
       url: ensureCorsImageUrl(img.url),
-      maxWidth: tier === 'base' ? baseMaxWidth ?? 360 : 1200,
+      maxWidth: cap,
+      capped: tier === 'base',
     };
   }
 
@@ -254,7 +313,8 @@ export class PreviewImageCache {
   private readonly baseBudgetBytes: number;
   private readonly hdBudgetBytes: number;
   private readonly maxConcurrent: number;
-  private readonly baseMaxWidth: number | undefined;
+  private baseMaxWidth: number | undefined;
+  private readonly hdMaxWidth: number | undefined;
   private readonly loader: (
     url: string,
     options: { maxWidth?: number; fallbackUrl?: string },
@@ -280,7 +340,12 @@ export class PreviewImageCache {
     this.hdBudgetBytes = Math.max(1, options.hdBudgetBytes);
     this.maxConcurrent = Math.max(1, options.maxConcurrent ?? 6);
     this.baseMaxWidth = options.baseMaxWidth;
+    this.hdMaxWidth = options.hdMaxWidth;
     this.loader = options.loader ?? defaultImageLoader;
+  }
+
+  setBaseMaxWidth(nextMaxWidth: number | undefined): void {
+    this.baseMaxWidth = nextMaxWidth;
   }
 
   clearFailedKeys(): void {
@@ -342,7 +407,8 @@ export class PreviewImageCache {
 
   private evictToBudget(tier: 'base' | 'hd'): void {
     const store = this.getMapAndBudget(tier);
-    while (store.getBytes() > store.budget && store.map.size > 0) {
+    // Keep at least 1 entry so an unusually large single bitmap never self-evicts on insert
+    while (store.getBytes() > store.budget && store.map.size > 1) {
       const oldestKey = store.map.keys().next().value as string | undefined;
       if (!oldestKey) break;
       const oldest = store.map.get(oldestKey);
@@ -357,6 +423,7 @@ export class PreviewImageCache {
   private findCachedGte(
     filePath: string,
     minSize: TmdbPreviewSize,
+    allowCapped: boolean,
   ): CacheEntry | undefined {
     const minRank = TMDB_SIZE_RANK[minSize];
     let bestMap: Map<string, CacheEntry> | null = null;
@@ -366,6 +433,7 @@ export class PreviewImageCache {
     for (const map of [this.hdEntries, this.baseEntries]) {
       for (const [, entry] of map) {
         if (entry.filePath !== filePath || !entry.tmdbSize) continue;
+        if (!allowCapped && entry.capped) continue;
         const rank = TMDB_SIZE_RANK[entry.tmdbSize];
         if (rank >= minRank && rank < bestRank) {
           bestRank = rank;
@@ -383,42 +451,77 @@ export class PreviewImageCache {
     return undefined;
   }
 
+  private findHighestResForFilePath(filePath: string): CacheEntry | undefined {
+    let bestMap: Map<string, CacheEntry> | null = null;
+    let bestEntry: CacheEntry | undefined;
+    let bestScore = -1;
+
+    for (const map of [this.hdEntries, this.baseEntries]) {
+      for (const [, entry] of map) {
+        if (entry.filePath !== filePath) continue;
+        const rankScore = entry.tmdbSize ? TMDB_SIZE_RANK[entry.tmdbSize] * 10000 : 0;
+        const uncappedBonus = entry.capped ? 0 : 5000;
+        const score = Math.max(entry.width * 10, rankScore + uncappedBonus);
+        if (score > bestScore) {
+          bestScore = score;
+          bestEntry = entry;
+          bestMap = map;
+        }
+      }
+    }
+
+    if (bestEntry && bestMap) {
+      return this.touch(bestMap, bestEntry.key);
+    }
+    return undefined;
+  }
+
   getBestDrawable(
     item: SlotItem,
     localAssetUrls: Record<string, string>,
     preferredTmdbSize: TmdbPreviewSize,
     baseTmdbSize: TmdbPreviewSize,
   ): DrawableSource | null {
-    const hdReq = resolveSlotRequest(item, localAssetUrls, 'hd', preferredTmdbSize, this.baseMaxWidth);
+    const hdReq = resolveSlotRequest(
+      item,
+      localAssetUrls,
+      'hd',
+      preferredTmdbSize,
+      this.baseMaxWidth,
+      this.hdMaxWidth,
+    );
     if (hdReq) {
       const hdHit = this.touch(this.hdEntries, hdReq.key);
       if (hdHit) return hdHit.source;
-      const hdInBase = this.touch(this.baseEntries, hdReq.key);
-      if (hdInBase) return hdInBase.source;
+      const hdInBase = this.baseEntries.get(hdReq.key);
+      if (hdInBase && !hdInBase.capped) {
+        return this.touch(this.baseEntries, hdReq.key)!.source;
+      }
       if (hdReq.filePath && hdReq.tmdbSize) {
-        const gte = this.findCachedGte(hdReq.filePath, hdReq.tmdbSize);
+        const gte = this.findCachedGte(hdReq.filePath, hdReq.tmdbSize, false);
         if (gte) return gte.source;
       }
     }
 
-    const baseReq = resolveSlotRequest(item, localAssetUrls, 'base', baseTmdbSize, this.baseMaxWidth);
+    // Monotonic LOD fallback for TMDB: while a higher size (e.g. 'original') is loading,
+    // keep displaying the highest-res cached bitmap (e.g. 'w780' in hdEntries) rather than dropping to 'base'!
+    if (item.image?.kind === 'tmdb' && item.image.filePath) {
+      const highest = this.findHighestResForFilePath(item.image.filePath);
+      if (highest) return highest.source;
+      return null;
+    }
+
+    const baseReq = resolveSlotRequest(
+      item,
+      localAssetUrls,
+      'base',
+      baseTmdbSize,
+      this.baseMaxWidth,
+      this.hdMaxWidth,
+    );
     if (baseReq) {
       const baseHit = this.touch(this.baseEntries, baseReq.key);
       if (baseHit) return baseHit.source;
-      if (baseReq.filePath && baseReq.tmdbSize) {
-        const gte = this.findCachedGte(baseReq.filePath, baseReq.tmdbSize);
-        if (gte) return gte.source;
-      }
-    }
-
-    if (item.image?.kind === 'tmdb' && item.image.filePath) {
-      const fp = item.image.filePath;
-      for (const [, entry] of this.hdEntries) {
-        if (entry.filePath === fp) return entry.source;
-      }
-      for (const [, entry] of this.baseEntries) {
-        if (entry.filePath === fp) return entry.source;
-      }
     }
 
     return null;
@@ -432,18 +535,32 @@ export class PreviewImageCache {
     onLoaded: () => void,
   ): void {
     if (this.disposed) return;
-    const info = resolveSlotRequest(item, localAssetUrls, tier, tmdbSize, this.baseMaxWidth);
+    const info = resolveSlotRequest(
+      item,
+      localAssetUrls,
+      tier,
+      tmdbSize,
+      this.baseMaxWidth,
+      this.hdMaxWidth,
+    );
     if (!info) return;
 
     const store = this.getMapAndBudget(tier);
     if (store.map.has(info.key) || this.failedKeys.has(info.key) || this.inFlight.has(info.key)) {
       return;
     }
-    if (tier === 'hd' && this.baseEntries.has(info.key)) {
-      return;
+    if (tier === 'hd') {
+      const inBase = this.baseEntries.get(info.key);
+      if (inBase && !inBase.capped) {
+        return;
+      }
     }
-    // Reuse any cached TMDB entry with resolution >= requested size (never re-download smaller)
-    if (info.filePath && info.tmdbSize && this.findCachedGte(info.filePath, info.tmdbSize)) {
+    // Reuse any cached TMDB entry with resolution >= requested size (uncapped required for 'hd')
+    if (
+      info.filePath &&
+      info.tmdbSize &&
+      this.findCachedGte(info.filePath, info.tmdbSize, tier === 'base')
+    ) {
       return;
     }
     if (this.queue.some((q) => q.info.key === info.key)) {
@@ -486,6 +603,7 @@ export class PreviewImageCache {
             key: info.key,
             filePath: info.filePath,
             tmdbSize: info.tmdbSize,
+            capped: info.capped,
             source: loaded.source,
             width: loaded.width,
             height: loaded.height,
