@@ -38,7 +38,8 @@ import {
 
 export interface CollageCanvasPreviewHandle {
   setCamera: (pan: Point2D, scale: number, interacting: boolean) => void;
-  hitTest: (stageX: number, stageY: number) => string | null;
+  hitTest: (stageX: number, stageY: number, updateHover?: boolean) => string | null;
+  clearHover: () => void;
 }
 
 interface CollageCanvasPreviewProps {
@@ -117,6 +118,7 @@ const CollageCanvasPreviewInner = React.forwardRef<
   const budgetRef = useRef(getDeviceVramBudget());
   const cacheRef = useRef<PreviewImageCache | null>(null);
   const sceneCacheRef = useRef<HTMLCanvasElement | OffscreenCanvas | null>(null);
+  const focusBlurCanvasRef = useRef<HTMLCanvasElement | OffscreenCanvas | null>(null);
   const sceneCacheScaleRef = useRef(1);
   const sceneCacheDirtyRef = useRef(true);
   const ambientBitmapRef = useRef<ImageBitmap | null>(null);
@@ -155,6 +157,7 @@ const CollageCanvasPreviewInner = React.forwardRef<
       closeBitmap(ambientBitmapRef.current);
       ambientBitmapRef.current = null;
       sceneCacheRef.current = null;
+      focusBlurCanvasRef.current = null;
       if (rafRef.current !== null) {
         window.cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
@@ -390,30 +393,102 @@ const CollageCanvasPreviewInner = React.forwardRef<
       ctx.beginPath();
       ctx.rect(destX, destY, destW, destH);
       ctx.clip();
-      ctx.translate(destX, destY);
-      ctx.scale(scale, scale);
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
 
-      renderCollageScene(ctx, proj, met, {
-        getSlotImage: (_slotId, item) => cache.getBestDrawable(item, locals, zoomTmdbSize, baseSz),
-        geometries: geoms,
-        visibleBounds,
-        ambientImage: ambientBitmapRef.current,
-        interactive: true,
-        showCheckerboard: true,
-        selectedSlotId: selId,
-        hoveredSlotId: hoveredSlotIdRef.current,
-        focusMode: fMode,
-        overlayScale: scale,
-      });
+      const selGeom = selId ? geoms.find((g) => g.slotId === selId) : undefined;
+      const shouldBlurCrisp = fMode === 'blur' && Boolean(selGeom) && 'filter' in ctx;
+
+      if (shouldBlurCrisp && selGeom) {
+        let blurOff = focusBlurCanvasRef.current;
+        const blurW = Math.max(1, Math.round(stW));
+        const blurH = Math.max(1, Math.round(stH));
+        if (!blurOff || blurOff.width !== blurW || blurOff.height !== blurH) {
+          blurOff = createSceneCacheCanvas(blurW, blurH);
+          focusBlurCanvasRef.current = blurOff;
+        }
+        const blurCtx = blurOff ? safeGet2dContext(blurOff) : null;
+        if (blurOff && blurCtx) {
+          blurCtx.save();
+          blurCtx.setTransform(1, 0, 0, 1, 0, 0);
+          blurCtx.clearRect(0, 0, blurW, blurH);
+          blurCtx.beginPath();
+          blurCtx.rect(destX, destY, destW, destH);
+          blurCtx.clip();
+          blurCtx.translate(destX, destY);
+          blurCtx.scale(scale, scale);
+          blurCtx.imageSmoothingEnabled = true;
+          blurCtx.imageSmoothingQuality = 'high';
+          renderCollageScene(blurCtx, proj, met, {
+            getSlotImage: (_slotId, item) => cache.getBestDrawable(item, locals, zoomTmdbSize, baseSz),
+            geometries: geoms,
+            visibleBounds,
+            ambientImage: ambientBitmapRef.current,
+            interactive: true,
+            showCheckerboard: true,
+            selectedSlotId: selId,
+            hoveredSlotId: hoveredSlotIdRef.current,
+            focusMode: 'off',
+            skipSelectedOverlay: true,
+            overlayScale: scale,
+          });
+          blurCtx.restore();
+
+          ctx.save();
+          ctx.filter = 'blur(3.5px)';
+          ctx.drawImage(blurOff, 0, 0, stW, stH);
+          ctx.filter = 'none';
+          ctx.restore();
+        }
+
+        // Uniform dim scrim matching sceneCache path
+        ctx.fillStyle = 'rgba(8, 8, 10, 0.66)';
+        ctx.fillRect(destX, destY, destW, destH);
+
+        ctx.translate(destX, destY);
+        ctx.scale(scale, scale);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+
+        const selectedItem = proj.items[selGeom.itemIndex];
+        if (selectedItem && intersectsBounds(selGeom.aabb, visibleBounds)) {
+          const img = cache.getBestDrawable(selectedItem, locals, zoomTmdbSize, baseSz);
+          drawSingleSlot(ctx, proj, met, selectedItem, selGeom, img, true);
+          drawSlotHighlight(ctx, proj, met, selectedItem, selGeom, scale, 'selected');
+        }
+        const hovId = hoveredSlotIdRef.current;
+        const hovGeom =
+          hovId && hovId !== selId ? geoms.find((g) => g.slotId === hovId) : undefined;
+        if (hovGeom && intersectsBounds(hovGeom.aabb, visibleBounds)) {
+          const hovItem = proj.items[hovGeom.itemIndex];
+          if (hovItem) {
+            drawSlotHighlight(ctx, proj, met, hovItem, hovGeom, scale, 'hover');
+          }
+        }
+      } else {
+        ctx.translate(destX, destY);
+        ctx.scale(scale, scale);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+
+        renderCollageScene(ctx, proj, met, {
+          getSlotImage: (_slotId, item) => cache.getBestDrawable(item, locals, zoomTmdbSize, baseSz),
+          geometries: geoms,
+          visibleBounds,
+          ambientImage: ambientBitmapRef.current,
+          interactive: true,
+          showCheckerboard: true,
+          selectedSlotId: selId,
+          hoveredSlotId: hoveredSlotIdRef.current,
+          focusMode: fMode,
+          overlayScale: scale,
+        });
+      }
       ctx.restore();
     } else if (sceneCache) {
       // Fast 60-120fps single-blit path
       ctx.save();
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = interacting ? 'medium' : 'high';
-      if (fMode === 'blur' && selId && !interacting && 'filter' in ctx) {
+      if (fMode === 'blur' && selId && 'filter' in ctx) {
         ctx.filter = 'blur(3.5px)';
         ctx.drawImage(sceneCache, destX, destY, destW, destH);
         ctx.filter = 'none';
@@ -477,7 +552,7 @@ const CollageCanvasPreviewInner = React.forwardRef<
         cameraRef.current = { pan, scale, interacting };
         scheduleDraw();
       },
-      hitTest(stageX: number, stageY: number): string | null {
+      hitTest(stageX: number, stageY: number, updateHover = true): string | null {
         const { metrics: met, geometries: geoms, selectedSlotId: selId, stageWidth: stW, stageHeight: stH } =
           latestRef.current;
         const { pan, scale } = cameraRef.current;
@@ -492,12 +567,19 @@ const CollageCanvasPreviewInner = React.forwardRef<
           scale,
         );
         const hit = hitTestSlot(pt.x, pt.y, geoms, selId);
-        if (hoveredSlotIdRef.current !== hit) {
+        if (updateHover && hoveredSlotIdRef.current !== hit) {
           hoveredSlotIdRef.current = hit;
           latestRef.current.onHoverSlotChange?.(hit);
           scheduleDraw();
         }
         return hit;
+      },
+      clearHover() {
+        if (hoveredSlotIdRef.current !== null) {
+          hoveredSlotIdRef.current = null;
+          latestRef.current.onHoverSlotChange?.(null);
+          scheduleDraw();
+        }
       },
     }),
     [scheduleDraw],

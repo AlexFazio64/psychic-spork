@@ -44,6 +44,7 @@ export interface CanvasSceneDrawOptions {
   selectedSlotId?: string | null;
   hoveredSlotId?: string | null;
   focusMode?: 'off' | 'dim' | 'blur';
+  skipSelectedOverlay?: boolean;
   overlayScale?: number;
   excludedSlotIds?: Set<string>;
 }
@@ -913,6 +914,7 @@ export function renderCollageScene(
     selectedSlotId = null,
     hoveredSlotId = null,
     focusMode = 'off',
+    skipSelectedOverlay = false,
     overlayScale = 1,
     excludedSlotIds,
   } = options;
@@ -965,12 +967,12 @@ export function renderCollageScene(
     );
   }
 
-  if (interactive && selectedGeom) {
+  if (interactive && selectedGeom && !skipSelectedOverlay) {
     const selectedItem = project.items[selectedGeom.itemIndex];
     if (selectedItem) {
       if (focusMode !== 'off') {
         ctx.save();
-        ctx.fillStyle = focusMode === 'blur' ? 'rgba(8, 8, 10, 0.68)' : 'rgba(8, 8, 10, 0.62)';
+        ctx.fillStyle = focusMode === 'blur' ? 'rgba(8, 8, 10, 0.66)' : 'rgba(8, 8, 10, 0.6)';
         ctx.fillRect(0, 0, metrics.canvasWidth, metrics.canvasHeight);
         ctx.restore();
       }
@@ -982,7 +984,7 @@ export function renderCollageScene(
     }
   }
 
-  if (interactive && hoveredGeom && hoveredGeom.slotId !== selectedSlotId) {
+  if (interactive && hoveredGeom && hoveredGeom.slotId !== selectedSlotId && !skipSelectedOverlay) {
     const hoveredItem = project.items[hoveredGeom.itemIndex];
     if (hoveredItem && (!visibleBounds || intersectsBounds(hoveredGeom.aabb, visibleBounds))) {
       drawSlotHighlight(ctx, project, metrics, hoveredItem, hoveredGeom, overlayScale, 'hover');
