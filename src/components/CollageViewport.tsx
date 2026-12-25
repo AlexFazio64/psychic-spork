@@ -420,6 +420,8 @@ export function CollageViewport({
       startPan: livePanRef.current,
     };
     panStartRef.current = null;
+    canvasPreviewRef.current?.clearHover();
+    stageRef.current?.classList.remove('has-slot-hover');
     setInteracting(true);
     setIsPanning(true);
   };
@@ -442,6 +444,11 @@ export function CollageViewport({
     }
 
     if (pointersRef.current.size === 1) {
+      const isMouse = e.pointerType === 'mouse';
+      if (!isMouse) {
+        canvasPreviewRef.current?.clearHover();
+        stage.classList.remove('has-slot-hover');
+      }
       let targetSlotId: string | null = null;
       if (useDomEngineRef.current) {
         const slotEl = target?.closest('[data-slot-id], [data-slot-cell]') as HTMLElement | null;
@@ -449,7 +456,11 @@ export function CollageViewport({
           slotEl?.getAttribute('data-slot-id') ?? slotEl?.getAttribute('data-slot-cell') ?? null;
       } else if (rect) {
         targetSlotId =
-          canvasPreviewRef.current?.hitTest(e.clientX - rect.left, e.clientY - rect.top) ?? null;
+          canvasPreviewRef.current?.hitTest(
+            e.clientX - rect.left,
+            e.clientY - rect.top,
+            isMouse,
+          ) ?? null;
       }
       panStartRef.current = {
         pointerId: e.pointerId,
@@ -470,6 +481,7 @@ export function CollageViewport({
           const hit = canvasPreviewRef.current?.hitTest(
             e.clientX - rect.left,
             e.clientY - rect.top,
+            true,
           );
           stageRef.current.classList.toggle('has-slot-hover', Boolean(hit));
         }
@@ -625,6 +637,12 @@ export function CollageViewport({
         onPointerMove={handleStagePointerMove}
         onPointerUp={(e) => endPointer(e, false)}
         onPointerCancel={(e) => endPointer(e, true)}
+        onPointerLeave={(e) => {
+          if (e.pointerType === 'mouse' && pointersRef.current.size === 0) {
+            canvasPreviewRef.current?.clearHover();
+            stageRef.current?.classList.remove('has-slot-hover');
+          }
+        }}
       >
         {!hasItems ? (
           <div className="empty-stage">
@@ -703,37 +721,35 @@ export function CollageViewport({
                 >
                   <RotateCcw size={14} />
                 </button>
-                {!isFullscreen && (
-                  <button
-                    type="button"
-                    className={`hud-btn ${focusMode !== 'off' ? 'hud-btn-active' : ''}`}
-                    aria-pressed={focusMode !== 'off'}
-                    title={
-                      focusMode === 'off'
-                        ? 'Modalità focus: disattivata (clicca per attenuare gli altri slot)'
-                        : focusMode === 'dim'
-                          ? 'Modalità focus: scuro (clicca per aggiungere blur)'
-                          : 'Modalità focus: scuro + blur (clicca per disattivare)'
-                    }
-                    aria-label={
-                      focusMode === 'off'
-                        ? 'Attiva modalità focus'
-                        : focusMode === 'dim'
-                          ? 'Modalità focus scuro, passa a blur'
-                          : 'Disattiva modalità focus'
-                    }
-                    onClick={() =>
-                      setFocusMode((prev) =>
-                        prev === 'off' ? 'dim' : prev === 'dim' ? 'blur' : 'off',
-                      )
-                    }
-                  >
-                    <Focus size={14} />
-                    {focusMode !== 'off' && (
-                      <span>{focusMode === 'dim' ? 'Dim' : 'Blur'}</span>
-                    )}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className={`hud-btn ${focusMode !== 'off' ? 'hud-btn-active' : ''}`}
+                  aria-pressed={focusMode !== 'off'}
+                  title={
+                    focusMode === 'off'
+                      ? 'Modalità focus: disattivata (clicca per attenuare gli altri slot)'
+                      : focusMode === 'dim'
+                        ? 'Modalità focus: scuro (clicca per aggiungere blur)'
+                        : 'Modalità focus: scuro + blur (clicca per disattivare)'
+                  }
+                  aria-label={
+                    focusMode === 'off'
+                      ? 'Attiva modalità focus'
+                      : focusMode === 'dim'
+                        ? 'Modalità focus scuro, passa a blur'
+                        : 'Disattiva modalità focus'
+                  }
+                  onClick={() =>
+                    setFocusMode((prev) =>
+                      prev === 'off' ? 'dim' : prev === 'dim' ? 'blur' : 'off',
+                    )
+                  }
+                >
+                  <Focus size={14} />
+                  {focusMode !== 'off' && (
+                    <span>{focusMode === 'dim' ? 'Dim' : 'Blur'}</span>
+                  )}
+                </button>
                 <button
                   type="button"
                   className={`hud-btn ${isFullscreen ? 'hud-btn-exit' : ''}`}
@@ -795,8 +811,8 @@ export function CollageViewport({
                     scopeId={`preview-${state.project.id}`}
                     interactive
                     enableNativeDrag={false}
-                    selectedSlotId={isFullscreen ? null : state.selectedSlotId}
-                    focusMode={isFullscreen ? 'off' : focusMode}
+                    selectedSlotId={state.selectedSlotId}
+                    focusMode={focusMode}
                     selectionScale={effectiveScale}
                     onDoubleClickSlot={openImagePickerForSlot}
                   />
@@ -813,8 +829,8 @@ export function CollageViewport({
                 stageHeight={stageSize.height}
                 initialPan={pan}
                 initialScale={effectiveScale}
-                selectedSlotId={isFullscreen ? null : state.selectedSlotId}
-                focusMode={isFullscreen ? 'off' : focusMode}
+                selectedSlotId={state.selectedSlotId}
+                focusMode={focusMode}
               />
             )}
           </>
