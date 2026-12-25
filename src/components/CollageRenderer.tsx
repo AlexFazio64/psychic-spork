@@ -254,6 +254,7 @@ const CollageRendererInner = React.forwardRef<HTMLDivElement, CollageRendererPro
       const blurAmount = canvasBg.ambientBlur ?? 65;
       const saturationPct = canvasBg.ambientSaturation ?? 120;
       const brightnessPct = canvasBg.ambientBrightness ?? 55;
+      const ambientAlgorithm = canvasBg.ambientAlgorithm ?? 'balanced';
 
       const entries: Array<{ slotId: string; src: string; fallbackSrc?: string; isLocal?: boolean }> = [];
       for (const item of visibleItems) {
@@ -280,7 +281,7 @@ const CollageRendererInner = React.forwardRef<HTMLDivElement, CollageRendererPro
       }
 
       (async () => {
-        const colorResults = await extractDominantColorsBatch(entries, 4);
+        const colorResults = await extractDominantColorsBatch(entries, 4, ambientAlgorithm);
         if (cancelled) return;
         const hexMap: Record<string, string | null> = {};
         for (const [slotId, info] of Object.entries(colorResults)) {
@@ -320,6 +321,7 @@ const CollageRendererInner = React.forwardRef<HTMLDivElement, CollageRendererPro
       canvasBg.ambientBlur,
       canvasBg.ambientSaturation,
       canvasBg.ambientBrightness,
+      canvasBg.ambientAlgorithm,
       metrics.cols,
       metrics.rows,
       metrics.canvasWidth,

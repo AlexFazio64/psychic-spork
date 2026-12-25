@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { TMDB_API_SETTINGS_URL, buildTmdbImageUrl, getMovieRuntime, searchMovies } from '../api/tmdb.ts';
 import { getBatchCounts } from '../domain/batch.ts';
-import { hslToSortScore } from '../domain/colorSort.ts';
+import { DOMINANT_COLOR_ALGORITHMS, hslToSortScore } from '../domain/colorSort.ts';
 import { extractDominantColorsBatch } from '../workers/imageWorkerClient.ts';
 import {
   createDefaultSlotFilter,
@@ -39,7 +39,11 @@ import {
   type SlotSortDirection,
   type SlotSortKey,
 } from '../domain/sortSlots.ts';
-import { createEmptySlot, type TmdbSearchCandidate } from '../domain/types.ts';
+import {
+  createEmptySlot,
+  type DominantColorAlgorithm,
+  type TmdbSearchCandidate,
+} from '../domain/types.ts';
 import { useStudio } from '../state/studioContext.tsx';
 import { BatchPanel } from './BatchPanel.tsx';
 import { SafeThumbImage } from './SafeThumbImage.tsx';
@@ -89,6 +93,9 @@ export function LeftSidebar({
   const [filterModalOpen, setFilterModalOpen] = useState(false);
   const [sortKey, setSortKey] = useState<SlotSortKey>('release-year');
   const [sortDir, setSortDir] = useState<SlotSortDirection>('asc');
+  const [sortColorAlgorithm, setSortColorAlgorithm] = useState<DominantColorAlgorithm>(
+    () => state.project.globalStyle.background.ambientAlgorithm ?? 'balanced',
+  );
   const [sortingBusy, setSortingBusy] = useState(false);
 
   const [dragState, setDragState] = useState<{
@@ -494,7 +501,7 @@ export function LeftSidebar({
           });
         }
 
-        const results = await extractDominantColorsBatch(entries, 4);
+        const results = await extractDominantColorsBatch(entries, 4, sortColorAlgorithm);
         for (const entry of entries) {
           const info = results[entry.slotId];
           if (!info) {
@@ -756,6 +763,23 @@ export function LeftSidebar({
                     <span>{sortingBusy ? '…' : 'Ordina'}</span>
                   </button>
                 </div>
+                {sortKey === 'dominant-color' && (
+                  <select
+                    className="select"
+                    aria-label="Algoritmo colore dominante ordinamento"
+                    value={sortColorAlgorithm}
+                    disabled={sortingBusy}
+                    onChange={(e) =>
+                      setSortColorAlgorithm(e.target.value as DominantColorAlgorithm)
+                    }
+                  >
+                    {DOMINANT_COLOR_ALGORITHMS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        Algoritmo: {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <div className="inline-row" style={{ gap: 6, flexWrap: 'wrap' }}>
                   <button
                     type="button"

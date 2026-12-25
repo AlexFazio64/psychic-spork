@@ -45,6 +45,7 @@ const backgroundStyleSchema = z.object({
   ambientBlur: z.number().finite().min(0).max(100).optional(),
   ambientSaturation: z.number().finite().min(0).max(200).optional(),
   ambientBrightness: z.number().finite().min(20).max(150).optional(),
+  ambientAlgorithm: z.enum(['balanced', 'vibrant', 'kmeans', 'edge', 'median-cut']).optional(),
 });
 
 const shadowPresetSchema = z.enum([

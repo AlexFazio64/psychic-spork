@@ -571,6 +571,7 @@ const CollageCanvasPreviewInner = React.forwardRef<
     const blurAmount = canvasBg.ambientBlur ?? 65;
     const saturationPct = canvasBg.ambientSaturation ?? 120;
     const brightnessPct = canvasBg.ambientBrightness ?? 55;
+    const ambientAlgorithm = canvasBg.ambientAlgorithm ?? 'balanced';
     const visibleItems = project.items.slice(0, metrics.totalSlots);
 
     const entries: Array<{ slotId: string; src: string; fallbackSrc?: string; isLocal?: boolean }> = [];
@@ -593,7 +594,7 @@ const CollageCanvasPreviewInner = React.forwardRef<
     }
 
     void (async () => {
-      const colorResults = await extractDominantColorsBatch(entries, 4);
+      const colorResults = await extractDominantColorsBatch(entries, 4, ambientAlgorithm);
       if (cancelled) return;
       const hexMap: Record<string, string | null> = {};
       for (const [slotId, info] of Object.entries(colorResults)) {
@@ -636,6 +637,7 @@ const CollageCanvasPreviewInner = React.forwardRef<
     canvasBg.ambientBlur,
     canvasBg.ambientSaturation,
     canvasBg.ambientBrightness,
+    canvasBg.ambientAlgorithm,
     metrics.cols,
     metrics.rows,
     metrics.canvasWidth,
