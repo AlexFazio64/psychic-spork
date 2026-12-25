@@ -33,8 +33,8 @@ export function getDeviceVramBudget(): DeviceVramBudget {
   if ((typeof deviceMemory === 'number' && deviceMemory <= 4) || (isCoarse && minViewportSide < 600)) {
     return {
       tier: 'low',
-      baseBudgetBytes: 28 * 1024 * 1024,
-      hdBudgetBytes: 44 * 1024 * 1024,
+      baseBudgetBytes: 36 * 1024 * 1024,
+      hdBudgetBytes: 48 * 1024 * 1024,
       maxSceneCacheSide: 1440,
       maxDpr: 1.75,
     };
@@ -43,8 +43,8 @@ export function getDeviceVramBudget(): DeviceVramBudget {
   if ((typeof deviceMemory === 'number' && deviceMemory <= 6) || isCoarse) {
     return {
       tier: 'mid',
-      baseBudgetBytes: 48 * 1024 * 1024,
-      hdBudgetBytes: 84 * 1024 * 1024,
+      baseBudgetBytes: 76 * 1024 * 1024,
+      hdBudgetBytes: 96 * 1024 * 1024,
       maxSceneCacheSide: 1800,
       maxDpr: 2,
     };
@@ -52,8 +52,8 @@ export function getDeviceVramBudget(): DeviceVramBudget {
 
   return {
     tier: 'high',
-    baseBudgetBytes: 72 * 1024 * 1024,
-    hdBudgetBytes: 160 * 1024 * 1024,
+    baseBudgetBytes: 96 * 1024 * 1024,
+    hdBudgetBytes: 180 * 1024 * 1024,
     maxSceneCacheSide: 2048,
     maxDpr: 2,
   };
@@ -100,6 +100,7 @@ export interface PreviewImageCacheOptions {
   baseBudgetBytes: number;
   hdBudgetBytes: number;
   maxConcurrent?: number;
+  baseMaxWidth?: number;
   loader?: (url: string, options: { maxWidth?: number; fallbackUrl?: string }) => Promise<LoadedDrawable | null>;
 }
 
@@ -192,6 +193,7 @@ function resolveSlotRequest(
   localAssetUrls: Record<string, string>,
   tier: 'base' | 'hd',
   tmdbSize: TmdbPreviewSize,
+  baseMaxWidth?: number,
 ): ResolvedRequestInfo | null {
   const img = item.image;
   if (!img) return null;
@@ -203,7 +205,7 @@ function resolveSlotRequest(
     return {
       key: `local:${img.localAssetId ?? item.slotId}:${tier}`,
       url,
-      maxWidth: tier === 'base' ? 360 : 1200,
+      maxWidth: tier === 'base' ? baseMaxWidth ?? 360 : 1200,
     };
   }
 
@@ -216,6 +218,8 @@ function resolveSlotRequest(
       url,
       fallbackUrl,
       filePath: img.filePath,
+      // Cap base-tier decode width so fallback w780 URLs or dense mobile grids never evict peers
+      maxWidth: tier === 'base' ? baseMaxWidth ?? 342 : undefined,
     };
   }
 
@@ -223,7 +227,7 @@ function resolveSlotRequest(
     return {
       key: `remote:${img.url}:${tier}`,
       url: img.url,
-      maxWidth: tier === 'base' ? 360 : 1200,
+      maxWidth: tier === 'base' ? baseMaxWidth ?? 360 : 1200,
     };
   }
 
@@ -234,6 +238,7 @@ export class PreviewImageCache {
   private readonly baseBudgetBytes: number;
   private readonly hdBudgetBytes: number;
   private readonly maxConcurrent: number;
+  private readonly baseMaxWidth: number | undefined;
   private readonly loader: (
     url: string,
     options: { maxWidth?: number; fallbackUrl?: string },
@@ -258,7 +263,12 @@ export class PreviewImageCache {
     this.baseBudgetBytes = Math.max(1, options.baseBudgetBytes);
     this.hdBudgetBytes = Math.max(1, options.hdBudgetBytes);
     this.maxConcurrent = Math.max(1, options.maxConcurrent ?? 6);
+    this.baseMaxWidth = options.baseMaxWidth;
     this.loader = options.loader ?? defaultImageLoader;
+  }
+
+  clearFailedKeys(): void {
+    this.failedKeys.clear();
   }
 
   getStats(): { baseCount: number; hdCount: number; baseBytes: number; hdBytes: number } {
@@ -334,7 +344,7 @@ export class PreviewImageCache {
     preferredTmdbSize: TmdbPreviewSize,
     baseTmdbSize: TmdbPreviewSize,
   ): DrawableSource | null {
-    const hdReq = resolveSlotRequest(item, localAssetUrls, 'hd', preferredTmdbSize);
+    const hdReq = resolveSlotRequest(item, localAssetUrls, 'hd', preferredTmdbSize, this.baseMaxWidth);
     if (hdReq) {
       const hdHit = this.touch(this.hdEntries, hdReq.key);
       if (hdHit) return hdHit.source;
@@ -342,7 +352,7 @@ export class PreviewImageCache {
       if (hdInBase) return hdInBase.source;
     }
 
-    const baseReq = resolveSlotRequest(item, localAssetUrls, 'base', baseTmdbSize);
+    const baseReq = resolveSlotRequest(item, localAssetUrls, 'base', baseTmdbSize, this.baseMaxWidth);
     if (baseReq) {
       const baseHit = this.touch(this.baseEntries, baseReq.key);
       if (baseHit) return baseHit.source;
@@ -369,7 +379,7 @@ export class PreviewImageCache {
     onLoaded: () => void,
   ): void {
     if (this.disposed) return;
-    const info = resolveSlotRequest(item, localAssetUrls, tier, tmdbSize);
+    const info = resolveSlotRequest(item, localAssetUrls, tier, tmdbSize, this.baseMaxWidth);
     if (!info) return;
 
     const store = this.getMapAndBudget(tier);
