@@ -25,6 +25,7 @@ import {
   type Point2D,
 } from '../rendering/hitTest.ts';
 import {
+  computeSafeBaseMaxWidth,
   getDeviceVramBudget,
   PreviewImageCache,
   selectBaseTmdbSize,
@@ -144,7 +145,8 @@ const CollageCanvasPreviewInner = React.forwardRef<
       baseBudgetBytes: budget.baseBudgetBytes,
       hdBudgetBytes: budget.hdBudgetBytes,
       maxConcurrent: 6,
-      baseMaxWidth: budget.tier === 'low' ? 220 : 342,
+      baseMaxWidth: computeSafeBaseMaxWidth(metrics.totalSlots, budget.baseBudgetBytes),
+      hdMaxWidth: budget.hdMaxWidth,
     });
     cacheRef.current = cache;
     return () => {
@@ -158,6 +160,7 @@ const CollageCanvasPreviewInner = React.forwardRef<
         rafRef.current = null;
       }
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Latest props ref for rAF drawer
@@ -188,8 +191,6 @@ const CollageCanvasPreviewInner = React.forwardRef<
     onHoverSlotChange,
   };
 
-  const scheduleDrawRef = useRef<() => void>(() => {});
-
   const rebuildSceneCache = useCallback(() => {
     const { project: proj, metrics: met, localAssetUrls: locals, geometries: geoms, baseTmdbSize: baseSz } =
       latestRef.current;
@@ -219,16 +220,7 @@ const CollageCanvasPreviewInner = React.forwardRef<
     offCtx.imageSmoothingQuality = 'high';
 
     renderCollageScene(offCtx, proj, met, {
-      getSlotImage: (_slotId, item) => {
-        const drawable = cache.getBestDrawable(item, locals, baseSz, baseSz);
-        if (!drawable && item.image) {
-          cache.requestSlotImage(item, locals, 'base', baseSz, () => {
-            sceneCacheDirtyRef.current = true;
-            scheduleDrawRef.current();
-          });
-        }
-        return drawable;
-      },
+      getSlotImage: (_slotId, item) => cache.getBestDrawable(item, locals, baseSz, baseSz),
       geometries: geoms,
       ambientImage: ambientBitmapRef.current,
       interactive: true,
@@ -302,27 +294,35 @@ const CollageCanvasPreviewInner = React.forwardRef<
 
     const cache = cacheRef.current;
     const sceneCache = sceneCacheRef.current;
-    const needsCrispPass =
-      !interacting && scale * dpr > sceneCacheScaleRef.current * 1.12 && Boolean(cache);
+    const isZoomedPastSceneCache =
+      scale * dpr > sceneCacheScaleRef.current * 1.12 && Boolean(cache);
 
-    if (needsCrispPass && cache) {
-      // Backdrop blit so upgrading slots never flash blank
-      if (sceneCache) {
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(sceneCache, destX, destY, destW, destH);
+    const drawMargin = Math.max(met.slotWidth, met.slotHeight) * 0.2;
+    const visibleBounds = isZoomedPastSceneCache
+      ? computeVisibleCanvasBounds(
+          stW,
+          stH,
+          met.canvasWidth,
+          met.canvasHeight,
+          pan,
+          scale,
+          drawMargin,
+        )
+      : null;
+
+    let visibleCount = 0;
+    if (visibleBounds) {
+      for (const geom of geoms) {
+        if (intersectsBounds(geom.aabb, visibleBounds)) visibleCount++;
       }
+    }
 
-      const margin = Math.max(met.slotWidth, met.slotHeight) * 0.8;
-      const visibleBounds = computeVisibleCanvasBounds(
-        stW,
-        stH,
-        met.canvasWidth,
-        met.canvasHeight,
-        pan,
-        scale,
-        margin,
-      );
+    // Stay on crisp pass even during pan/pinch/wheel gestures when zoomed in (<= 32 visible slots)
+    // so posters never drop down to low-res sceneCache mid-gesture.
+    const needsCrispPass =
+      Boolean(cache && visibleBounds) && (!interacting || visibleCount <= 32);
+
+    if (needsCrispPass && cache && visibleBounds) {
       const zoomTmdbSize = selectZoomTmdbSize(
         met.slotWidth,
         scale,
@@ -330,16 +330,60 @@ const CollageCanvasPreviewInner = React.forwardRef<
         setts.previewQuality,
       );
 
-      // Schedule HD LOD upgrades ONLY for slots currently intersecting the viewport
-      for (const geom of geoms) {
-        if (!intersectsBounds(geom.aabb, visibleBounds)) continue;
-        const item = proj.items[geom.itemIndex];
-        if (!item) continue;
-        cache.requestSlotImage(item, locals, 'hd', zoomTmdbSize, () => {
-          if (rafRef.current === null) {
-            rafRef.current = window.requestAnimationFrame(drawFrame);
+      // Schedule HD LOD upgrades when gesture is settled, strictly bounded below hdBudgetBytes
+      // so visible slots can NEVER evict each other in an LRU thrashing loop.
+      if (!interacting) {
+        const tightBounds = computeVisibleCanvasBounds(
+          stW,
+          stH,
+          met.canvasWidth,
+          met.canvasHeight,
+          pan,
+          scale,
+          0,
+        );
+        const viewCenterX = (tightBounds.minX + tightBounds.maxX) / 2;
+        const viewCenterY = (tightBounds.minY + tightBounds.maxY) / 2;
+
+        const estWidth =
+          zoomTmdbSize === 'w185'
+            ? 185
+            : zoomTmdbSize === 'w342'
+              ? 342
+              : zoomTmdbSize === 'w780'
+                ? Math.min(780, budget.hdMaxWidth)
+                : budget.hdMaxWidth;
+        const estBytesPerSlot = Math.max(1, estWidth * Math.round(estWidth * 1.55) * 4);
+        const maxHdActive = Math.max(
+          1,
+          Math.min(
+            budget.maxVisibleHdSlots,
+            Math.floor((budget.hdBudgetBytes * 0.78) / estBytesPerSlot),
+          ),
+        );
+
+        const candidates = geoms.filter((g) => intersectsBounds(g.aabb, tightBounds));
+        candidates.sort((a, b) => {
+          if (selId) {
+            if (a.slotId === selId) return -1;
+            if (b.slotId === selId) return 1;
           }
+          const da = Math.hypot(a.cx - viewCenterX, a.cy - viewCenterY);
+          const db = Math.hypot(b.cx - viewCenterX, b.cy - viewCenterY);
+          return da - db;
         });
+
+        const limit = Math.min(maxHdActive, candidates.length);
+        for (let i = 0; i < limit; i++) {
+          const geom = candidates[i]!;
+          const item = proj.items[geom.itemIndex];
+          if (!item) continue;
+          cache.requestSlotImage(item, locals, 'hd', zoomTmdbSize, () => {
+            if (rafRef.current === null) {
+              rafRef.current = window.requestAnimationFrame(drawFrame);
+            }
+          });
+        }
       }
 
       ctx.save();
@@ -425,7 +469,6 @@ const CollageCanvasPreviewInner = React.forwardRef<
     if (rafRef.current !== null || typeof window === 'undefined') return;
     rafRef.current = window.requestAnimationFrame(drawFrame);
   }, [drawFrame]);
-  scheduleDrawRef.current = scheduleDraw;
 
   useImperativeHandle(
     ref,
@@ -607,6 +650,9 @@ const CollageCanvasPreviewInner = React.forwardRef<
   useEffect(() => {
     const cache = cacheRef.current;
     if (!cache) return;
+    cache.setBaseMaxWidth(
+      computeSafeBaseMaxWidth(metrics.totalSlots, budgetRef.current.baseBudgetBytes),
+    );
     cache.clearFailedKeys();
     const visibleItems = project.items.slice(0, metrics.totalSlots);
     for (const item of visibleItems) {

@@ -244,6 +244,70 @@ describe('hybridPreview (#43)', () => {
     expect(closedUrls).toHaveLength(3);
   });
 
+  it('keeps zoom LOD strictly monotonic, prevents single-item self-eviction, and upgrades capped base bitmaps', async () => {
+    const requested: Array<{ url: string; maxWidth?: number }> = [];
+    const bitmapsByTag = new Map<string, ImageBitmap>();
+
+    const slot: SlotItem = {
+      ...createEmptySlot('mono', 'confirmed'),
+      slotId: 'mono',
+      image: {
+        kind: 'tmdb',
+        category: 'poster',
+        filePath: '/mono.jpg',
+        url: 'https://image.tmdb.org/t/p/original/mono.jpg',
+        previewUrl: 'https://image.tmdb.org/t/p/w780/mono.jpg',
+        width: 2000,
+        height: 3000,
+        aspectRatio: 2 / 3,
+      },
+    };
+
+    const cache = new PreviewImageCache({
+      baseBudgetBytes: 500_000,
+      hdBudgetBytes: 50_000, // intentionally smaller than single HD bitmap to verify non-self-eviction
+      baseMaxWidth: 320, // caps w780 base decode
+      hdMaxWidth: 1440,
+      maxConcurrent: 2,
+      loader: async (url, options) => {
+        const maxWidth = options.maxWidth;
+        requested.push({ url, maxWidth });
+        const tag = `${url}|${maxWidth ?? 'full'}`;
+        const w = maxWidth ?? 780;
+        const h = Math.round(w * 1.5);
+        const bmp = { width: w, height: h, tag, close: vi.fn() } as unknown as ImageBitmap;
+        bitmapsByTag.set(tag, bmp);
+        return { source: bmp, width: w, height: h };
+      },
+    });
+
+    // 1. Load base w780 capped at 320px
+    cache.requestSlotImage(slot, {}, 'base', 'w780', () => {});
+    await new Promise((r) => setTimeout(r, 20));
+    expect(requested).toHaveLength(1);
+    expect(requested[0]?.maxWidth).toBe(320);
+
+    // 2. Requesting HD w780 MUST upgrade to uncapped 780px (capped base entry must not block HD)
+    cache.requestSlotImage(slot, {}, 'hd', 'w780', () => {});
+    await new Promise((r) => setTimeout(r, 20));
+    expect(requested).toHaveLength(2);
+    expect(requested[1]?.url).toContain('/w780/mono.jpg');
+    expect(requested[1]?.maxWidth).toBe(1440);
+
+    // 3. Even though 780x1170x4 (~3.65 MB) exceeds 50 KB hdBudgetBytes, single HD item must NOT self-evict
+    expect(cache.getStats().hdCount).toBe(1);
+
+    // 4. Monotonic fallback: when zooming to 'original' before 'original' is loaded,
+    // getBestDrawable MUST return the 780px HD bitmap instead of dropping back to the 320px base bitmap!
+    const drawableWhileLoadingOriginal = cache.getBestDrawable(slot, {}, 'original', 'w185') as unknown as {
+      width: number;
+    };
+    expect(drawableWhileLoadingOriginal).not.toBeNull();
+    expect(drawableWhileLoadingOriginal.width).toBe(1440);
+
+    cache.dispose();
+  });
+
   it('culls slots outside visibleBounds in shared renderCollageScene', () => {
     const project = makeLarge99Project();
     const metrics = computeGridMetrics(
