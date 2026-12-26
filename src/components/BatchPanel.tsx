@@ -406,11 +406,11 @@ export function BatchPanel({ onOpenSettings }: BatchPanelProps) {
             </button>
             <button className="btn btn-sm" onClick={() => handleManualResolve('local')}>
               <Upload size={13} />
-              <span>File locale</span>
+              <span>Dal computer</span>
             </button>
             <button className="btn btn-sm" onClick={() => handleManualResolve('remote')}>
               <ImageIcon size={13} />
-              <span>URL</span>
+              <span>Da link</span>
             </button>
           </div>
 

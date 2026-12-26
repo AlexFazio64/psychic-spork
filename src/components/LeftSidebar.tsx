@@ -3,7 +3,6 @@ import {
   AlertCircle,
   ArrowDown,
   ArrowUp,
-  ArrowUpDown,
   Copy,
   ExternalLink,
   GripVertical,
@@ -419,10 +418,17 @@ export function LeftSidebar({
   const handleShuffleSlots = () => {
     if (state.project.items.length <= 1) return;
     dispatch({ type: 'SHUFFLE_SLOTS' });
-    notify('Posizione degli slot mescolata. Usa "Annulla" per ripristinare.', 'info');
+    notify('Posizione degli slot mescolata. Usa "Ripristina ordine" per annullare.', 'info');
   };
 
-  const handleSortSlots = async () => {
+  const handleSortSlots = async (
+    keyOverride?: SlotSortKey,
+    dirOverride?: SlotSortDirection,
+    algoOverride?: DominantColorAlgorithm,
+  ) => {
+    const nextKey = keyOverride ?? sortKey;
+    const nextDir = dirOverride ?? sortDir;
+    const nextAlgo = algoOverride ?? sortColorAlgorithm;
     const items = state.project.items;
     if (items.length <= 1 || sortingBusy) return;
 
@@ -431,7 +437,7 @@ export function LeftSidebar({
       let workingItems = items;
       let colorScores: Record<string, number | null> | undefined;
 
-      if (sortKey === 'runtime') {
+      if (nextKey === 'runtime') {
         const missingIds = Array.from(
           new Set(
             items
@@ -468,7 +474,7 @@ export function LeftSidebar({
             'warn',
           );
         }
-      } else if (sortKey === 'dominant-color') {
+      } else if (nextKey === 'dominant-color') {
         notify('Analisi colore dominante delle locandine…', 'info');
         colorScores = {};
         let missingImages = 0;
@@ -501,7 +507,7 @@ export function LeftSidebar({
           });
         }
 
-        const results = await extractDominantColorsBatch(entries, 4, sortColorAlgorithm);
+        const results = await extractDominantColorsBatch(entries, 4, nextAlgo);
         for (const entry of entries) {
           const info = results[entry.slotId];
           if (!info) {
@@ -523,17 +529,17 @@ export function LeftSidebar({
             'ok',
           );
         } else {
-          notify('Lista slot ordinata per colore dominante. Usa "Annulla" per ripristinare.', 'ok');
+          notify('Lista slot ordinata per colore dominante. Usa "Ripristina ordine" per annullare.', 'ok');
         }
       }
 
-      const nextSorted = sortSlots(workingItems, sortKey, sortDir, colorScores);
+      const nextSorted = sortSlots(workingItems, nextKey, nextDir, colorScores);
       dispatch({
         type: 'SET_ITEMS_ORDER',
         orderedIds: nextSorted.map((s) => s.slotId),
       });
-      if (sortKey !== 'dominant-color') {
-        notify('Lista slot ordinata. Usa "Annulla" per ripristinare.', 'ok');
+      if (nextKey !== 'dominant-color') {
+        notify('Lista slot ordinata. Usa "Ripristina ordine" per annullare.', 'ok');
       }
     } finally {
       setSortingBusy(false);
@@ -559,7 +565,7 @@ export function LeftSidebar({
           onClick={() => onTabChange('batch')}
         >
           <ListChecks size={13} />
-          <span>Batch</span>
+          <span>Importa elenco</span>
           {pendingOrSkipped > 0 && (
             <span className={`tab-badge ${batchCounts.skipped > 0 ? 'warn' : ''}`}>
               {pendingOrSkipped}
@@ -573,7 +579,7 @@ export function LeftSidebar({
           onClick={() => onTabChange('list')}
         >
           <Layers size={13} />
-          <span>Lista</span>
+          <span>Locandine</span>
           <span className="tab-badge">{state.project.items.length}</span>
         </button>
       </div>
@@ -628,7 +634,7 @@ export function LeftSidebar({
                 }}
               >
                 <Upload size={13} />
-                <span>File locale</span>
+                <span>Dal computer</span>
               </button>
               <button
                 className="btn btn-sm"
@@ -638,7 +644,7 @@ export function LeftSidebar({
                 }}
               >
                 <Link2 size={13} />
-                <span>URL pubblico</span>
+                <span>Da link</span>
               </button>
             </div>
 
@@ -723,7 +729,7 @@ export function LeftSidebar({
                 onClick={() => addPlaceholderSlot('Placeholder', 'placeholder')}
               >
                 <Plus size={13} />
-                <span>Slot vuoto</span>
+                <span>Placeholder</span>
               </button>
             </div>
 
@@ -735,7 +741,11 @@ export function LeftSidebar({
                     aria-label="Criterio ordinamento slot"
                     value={sortKey}
                     disabled={sortingBusy}
-                    onChange={(e) => setSortKey(e.target.value as SlotSortKey)}
+                    onChange={(e) => {
+                      const nextKey = e.target.value as SlotSortKey;
+                      setSortKey(nextKey);
+                      void handleSortSlots(nextKey, sortDir, sortColorAlgorithm);
+                    }}
                   >
                     <option value="release-year">Data di uscita</option>
                     <option value="title">Alfabetico (titolo)</option>
@@ -749,18 +759,24 @@ export function LeftSidebar({
                     title={sortDir === 'asc' ? 'Ordine crescente' : 'Ordine decrescente'}
                     aria-label={sortDir === 'asc' ? 'Inverti in decrescente' : 'Inverti in crescente'}
                     disabled={sortingBusy}
-                    onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+                    onClick={() => {
+                      const nextDir = sortDir === 'asc' ? 'desc' : 'asc';
+                      setSortDir(nextDir);
+                      void handleSortSlots(sortKey, nextDir, sortColorAlgorithm);
+                    }}
                   >
                     {sortDir === 'asc' ? '↑' : '↓'}
                   </button>
+                  <span className="slot-order-sep" aria-hidden="true" />
                   <button
                     type="button"
                     className="btn btn-sm"
+                    title="Mescola l'ordine in modo casuale"
                     disabled={sortingBusy}
-                    onClick={() => void handleSortSlots()}
+                    onClick={handleShuffleSlots}
                   >
-                    <ArrowUpDown size={13} />
-                    <span>{sortingBusy ? '…' : 'Ordina'}</span>
+                    <Shuffle size={13} />
+                    <span>Mescola</span>
                   </button>
                 </div>
                 {sortKey === 'dominant-color' && (
@@ -769,9 +785,11 @@ export function LeftSidebar({
                     aria-label="Algoritmo colore dominante ordinamento"
                     value={sortColorAlgorithm}
                     disabled={sortingBusy}
-                    onChange={(e) =>
-                      setSortColorAlgorithm(e.target.value as DominantColorAlgorithm)
-                    }
+                    onChange={(e) => {
+                      const nextAlgo = e.target.value as DominantColorAlgorithm;
+                      setSortColorAlgorithm(nextAlgo);
+                      void handleSortSlots(sortKey, sortDir, nextAlgo);
+                    }}
                   >
                     {DOMINANT_COLOR_ALGORITHMS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
@@ -780,17 +798,8 @@ export function LeftSidebar({
                     ))}
                   </select>
                 )}
-                <div className="inline-row" style={{ gap: 6, flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    disabled={sortingBusy}
-                    onClick={handleShuffleSlots}
-                  >
-                    <Shuffle size={13} />
-                    <span>Mescola</span>
-                  </button>
-                  {state.previousItemsOrder && (
+                {state.previousItemsOrder && (
+                  <div className="inline-row" style={{ justifyContent: 'flex-end' }}>
                     <button
                       type="button"
                       className="btn btn-ghost btn-sm"
@@ -800,10 +809,10 @@ export function LeftSidebar({
                       }}
                     >
                       <Undo2 size={13} />
-                      <span>Annulla ordine</span>
+                      <span>Ripristina ordine</span>
                     </button>
-                  )}
-                </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -957,7 +966,7 @@ export function LeftSidebar({
                           {slot.status === 'placeholder' && (
                             <span className="pill neutral">Placeholder</span>
                           )}
-                          {hasOverride && <span className="pill ok">Override</span>}
+                          {hasOverride && <span className="pill ok">Ritoccata</span>}
                           {slot.image?.kind === 'local' && <span className="pill info">Locale</span>}
                           {slot.image?.kind === 'remote' && <span className="pill info">URL</span>}
                           {slot.image?.corsStatus === 'blocked' && (
@@ -1052,7 +1061,7 @@ export function LeftSidebar({
       >
         <div className="modal-inner">
           <div className="modal-header">
-            <h2>Filtri lista slot</h2>
+            <h2>Filtri locandine</h2>
             <button
               type="button"
               className="btn btn-ghost btn-sm"
@@ -1077,7 +1086,7 @@ export function LeftSidebar({
             </label>
 
             <label className="field">
-              <span className="field-label">Stato slot</span>
+              <span className="field-label">Stato</span>
               <select
                 className="select"
                 aria-label="Filtra per stato slot"
@@ -1099,7 +1108,7 @@ export function LeftSidebar({
             </label>
 
             <label className="field">
-              <span className="field-label">Override stile / CSS</span>
+              <span className="field-label">Ritocco</span>
               <select
                 className="select"
                 aria-label="Filtra per override stile"
@@ -1112,13 +1121,13 @@ export function LeftSidebar({
                 }
               >
                 <option value="all">Tutti gli slot</option>
-                <option value="with_override">Con override</option>
-                <option value="without_override">Senza override</option>
+                <option value="with_override">Ritoccate</option>
+                <option value="without_override">Stile comune</option>
               </select>
             </label>
 
             <label className="field">
-              <span className="field-label">Fonte immagine</span>
+              <span className="field-label">Provenienza</span>
               <select
                 className="select"
                 aria-label="Filtra per fonte immagine"
@@ -1132,8 +1141,8 @@ export function LeftSidebar({
               >
                 <option value="all">Tutte le fonti</option>
                 <option value="tmdb">TMDB</option>
-                <option value="local">File locale</option>
-                <option value="remote">URL pubblico</option>
+                <option value="local">Dal computer</option>
+                <option value="remote">Da link</option>
                 <option value="missing">Senza immagine</option>
               </select>
             </label>

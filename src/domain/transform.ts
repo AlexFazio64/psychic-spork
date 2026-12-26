@@ -46,7 +46,7 @@ export const CANVAS_TRANSFORM_PRESETS: ReadonlyArray<{
   },
   {
     id: 'isometric',
-    label: 'Isometrica',
+    label: 'Prospettiva',
     transform: {
       preset: 'isometric',
       rotateX: 0,
@@ -60,17 +60,17 @@ export const CANVAS_TRANSFORM_PRESETS: ReadonlyArray<{
   },
   {
     id: 'tilt-left',
-    label: 'Inclinata sx',
+    label: 'Di lato sx',
     transform: { preset: 'tilt-left', rotateX: 22, rotateY: -24, rotateZ: -12 },
   },
   {
     id: 'tilt-right',
-    label: 'Inclinata dx',
+    label: 'Di lato dx',
     transform: { preset: 'tilt-right', rotateX: 22, rotateY: 24, rotateZ: 12 },
   },
   {
     id: 'rotate-tilt',
-    label: 'Ruotata -15°',
+    label: 'Obliqua -15°',
     transform: { preset: 'rotate-tilt', rotateX: 0, rotateY: 0, rotateZ: -15 },
   },
 ];

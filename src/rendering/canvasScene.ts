@@ -467,7 +467,7 @@ function drawPlaceholderSlot(
 ): void {
   const iconSize = Math.max(22, Math.min(48, sw * 0.14));
   const fontSize = Math.max(12, Math.min(22, sw * 0.05));
-  const label = item.rawQuery || (item.status === 'skipped' ? 'Saltato' : 'Slot vuoto');
+  const label = item.rawQuery || (item.status === 'skipped' ? 'Saltato' : 'Placeholder');
   const cx = sx + sw / 2;
   const cy = sy + sh / 2;
 
@@ -854,7 +854,7 @@ export function drawSlotHighlight(
       r.bottomRight + off,
       r.bottomLeft + off,
     );
-    ctx.strokeStyle = 'rgba(224, 163, 59, 0.72)';
+    ctx.strokeStyle = 'rgba(220, 104, 75, 0.78)';
     ctx.lineWidth = 2 * inv;
     ctx.stroke();
     ctx.restore();
@@ -893,7 +893,7 @@ export function drawSlotHighlight(
   ctx.lineWidth = 6 * inv;
   ctx.stroke();
 
-  ctx.strokeStyle = '#e0a33b';
+  ctx.strokeStyle = '#dc684b';
   ctx.lineWidth = 3 * inv;
   ctx.stroke();
   ctx.restore();

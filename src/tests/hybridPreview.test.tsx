@@ -362,22 +362,22 @@ describe('hybridPreview (#43)', () => {
     expect(requestedSlotIds.length).toBeLessThan(10);
   });
 
-  it('always uses GPU Canvas 2D engine and exposes native inclination presets with no CSS tab (#60)', () => {
+  it('always uses Canvas 2D engine, removes legacy GPU badge, and exposes Prospettiva preset with no CSS tab (#60, #24)', () => {
     const { container } = render(<App />);
 
     // Add one slot so stage HUD and preview engine mount
-    fireEvent.click(screen.getByRole('button', { name: /File locale/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Dal computer$/i }));
     fireEvent.click(screen.getByRole('button', { name: /Chiudi/i }));
 
     expect(container.querySelector('[data-render-engine="canvas2d"]')).not.toBeNull();
-    expect(container.querySelector('[data-engine-badge="gpu"]')?.textContent).toBe('GPU');
+    expect(container.querySelector('[data-engine-badge="gpu"]')).toBeNull();
     expect(screen.queryByRole('tab', { name: /^CSS$/i })).toBeNull();
 
-    // Activate Isometrica preset -> remains on GPU Canvas 2D (zero DOM fallback)
-    const isoBtn = screen.getByRole('button', { name: 'Isometrica' });
+    // Activate Prospettiva preset -> remains on Canvas 2D (zero DOM fallback)
+    const isoBtn = screen.getByRole('button', { name: 'Prospettiva' });
     fireEvent.click(isoBtn);
     expect(isoBtn.classList.contains('active')).toBe(true);
     expect(container.querySelector('[data-render-engine="canvas2d"]')).not.toBeNull();
-    expect(container.querySelector('[data-engine-badge="gpu"]')?.textContent).toBe('GPU');
+    expect(container.querySelector('[data-engine-badge="gpu"]')).toBeNull();
   });
 });

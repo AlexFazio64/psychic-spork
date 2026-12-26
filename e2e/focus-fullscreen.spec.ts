@@ -27,22 +27,22 @@ async function measure(page: import('@playwright/test').Page) {
 }
 
 /**
- * Il pulsante Focus vive solo nell'HUD fullscreen (in vista normale l'HUD e' nascosto, lo zoom e' nella TopBar),
- * ma la modalita' resta attiva dopo l'uscita: per la vista normale la impostiamo in fullscreen e poi usciamo.
+ * In fullscreen usa il controllo Luce sala nell'HUD flottante;
+ * in vista normale usa direttamente il nuovo pulsante Luce nella TopBar (#24).
  */
 async function applyFocus(page: Page, mode: 'off' | 'dim' | 'blur', wantFullscreen: boolean, zoom: number) {
   const main = page.locator('main.viewport-column');
-  if ((await main.getAttribute('data-fullscreen')) !== 'true') {
+  const isFs = (await main.getAttribute('data-fullscreen')) === 'true';
+  if (wantFullscreen && !isFs) {
     await page.getByRole('button', { name: 'Schermo intero' }).click();
     await expect(main).toHaveAttribute('data-fullscreen', 'true');
     await page.waitForTimeout(400);
-  }
-  await setFocusMode(page, mode);
-  if (!wantFullscreen) {
+  } else if (!wantFullscreen && isFs) {
     await page.getByRole('button', { name: 'Esci da schermo intero' }).click();
     await expect(main).toHaveAttribute('data-fullscreen', 'false');
     await page.waitForTimeout(400);
   }
+  await setFocusMode(page, mode);
   if (zoom) await wheelZoomTo(page, zoom);
 }
 

@@ -3,16 +3,27 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      try {
+        var t = localStorage.getItem('ps_theme_v1');
+        if (t === 'dark' || t === 'light') {
+          var m = document.querySelector('meta[name="color-scheme"]');
+          if (m) m.setAttribute('content', t);
+          document.documentElement.dataset.theme = t;
+        }
+      } catch (e) {}
+    </script>
     <meta
       name="description"
-      content="PosterGrid: studio client-side per comporre collage di locandine cinematografiche con TMDB API (BYOK), batch con skip, griglia customizzabile, CSS custom ed export PNG lossless."
+      content="PosterGrid: studio client-side per comporre raccolte di locandine cinematografiche con TMDB API (BYOK), importazione elenco, impaginazione personalizzabile ed esportazione PNG senza perdita."
     />
     <title>PosterGrid</title>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:ital,wght@0,400;0,600;0,700;1,400&display=swap"
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500..600;1,6..72,500&display=swap"
       rel="stylesheet"
       crossorigin="anonymous"
     />

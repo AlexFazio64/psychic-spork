@@ -223,7 +223,12 @@ export async function setFocusMode(page: Page, mode: 'off' | 'dim' | 'blur'): Pr
   for (let i = 0; i < 3; i++) {
     const cls = (await root.getAttribute('class')) ?? '';
     if (want(mode).test(cls)) return;
-    await page.locator('.hud-btn[aria-pressed]').click();
+    const hudBtn = page.locator('.hud-btn[aria-pressed]');
+    if (await hudBtn.isVisible()) {
+      await hudBtn.click();
+    } else {
+      await page.locator('.topbar-focus-btn').click();
+    }
     await page.waitForTimeout(250);
   }
   throw new Error(`cannot reach focus mode ${mode}`);

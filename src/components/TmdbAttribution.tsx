@@ -5,7 +5,7 @@ export function TmdbAttribution() {
         <span className="tmdb-badge">TMDB</span>
         <span>This product uses the TMDB API but is not endorsed or certified by TMDB.</span>
       </div>
-      <div className="attribution-meta">100% client-side · BYOK · Export PNG lossless</div>
+      <div className="attribution-meta">Solo nel tuo browser · Esportazione PNG senza perdita</div>
     </div>
   );
 }
