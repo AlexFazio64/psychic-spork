@@ -252,13 +252,7 @@ export function FrameShadowSection({
           <button
             type="button"
             className={`scope-btn ${cornerMode === 'uniform' ? 'active' : ''}`}
-            onClick={() => {
-              setCornerMode('uniform');
-              commitBorder({
-                radius: createUniformRadius(activeBorder.radius.topLeft),
-                radiusUnit: activeBorder.radiusUnit,
-              });
-            }}
+            onClick={() => setCornerMode('uniform')}
           >
             Uniforme
           </button>

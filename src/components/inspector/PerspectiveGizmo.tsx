@@ -14,6 +14,7 @@ type AxisKey = 'rotateX' | 'rotateY' | 'rotateZ';
 
 interface PerspectiveGizmoProps {
   transform: CanvasTransform;
+  aspectRatio?: number;
   onUpdateAxis: (patch: Partial<Pick<CanvasTransform, AxisKey>>) => void;
 }
 
@@ -36,7 +37,7 @@ const PRECISE_AXES: ReadonlyArray<{
   { key: 'rotateZ', label: 'Rotazione', min: -180, max: 180 },
 ];
 
-export function PerspectiveGizmo({ transform, onUpdateAxis }: PerspectiveGizmoProps) {
+export function PerspectiveGizmo({ transform, aspectRatio, onUpdateAxis }: PerspectiveGizmoProps) {
   const [mode, setMode] = useState<'gizmo' | 'precise'>('gizmo');
   const [editingAxis, setEditingAxis] = useState<AxisKey | null>(null);
   const draggingRef = useRef<AxisKey | null>(null);
@@ -44,6 +45,14 @@ export function PerspectiveGizmo({ transform, onUpdateAxis }: PerspectiveGizmoPr
   const rx = transform.rotateX ?? 0;
   const ry = transform.rotateY ?? 0;
   const rz = transform.rotateZ ?? 0;
+
+  const safeRatio =
+    aspectRatio && Number.isFinite(aspectRatio) && aspectRatio > 0
+      ? clamp(aspectRatio, 0.45, 2.2)
+      : 1.45;
+  const maxPlaneDim = 94;
+  const planeW = safeRatio >= 1 ? maxPlaneDim : Math.round(maxPlaneDim * safeRatio);
+  const planeH = safeRatio >= 1 ? Math.round(maxPlaneDim / safeRatio) : maxPlaneDim;
 
   const pctX = 50 - (rx / 70) * 42;
   const pctY = 50 + (ry / 70) * 42;
@@ -151,40 +160,6 @@ export function PerspectiveGizmo({ transform, onUpdateAxis }: PerspectiveGizmoPr
       {mode === 'gizmo' ? (
         <div className="perspective-gizmo-stage">
           <div className="gizmo-layout">
-            {/* Equal-length vertical bar */}
-            <div className="gizmo-bar-v-col">
-              <div
-                className="gizmo-bar gizmo-bar-v"
-                role="slider"
-                tabIndex={0}
-                aria-label="Inclinazione verticale"
-                aria-valuemin={-70}
-                aria-valuemax={70}
-                aria-valuenow={rx}
-                aria-valuetext={`${rx}°`}
-                title="Trascina per inclinare su o giù (scatti di 5°)"
-                onKeyDown={handleSliderKey('rotateX', rx, -70, 70)}
-                {...makeDragHandlers('rotateX', (el, e) => updateBarXFromPointer(el, e.clientY))}
-              >
-                <span className="gizmo-track-v" aria-hidden="true" />
-                <span className="gizmo-center-tick-v" aria-hidden="true" />
-                <span
-                  className="gizmo-fill-v"
-                  aria-hidden="true"
-                  style={{
-                    top: `${Math.min(50, pctX)}%`,
-                    height: `${Math.abs(50 - pctX)}%`,
-                  }}
-                />
-                <span
-                  className="gizmo-thumb-v"
-                  aria-hidden="true"
-                  style={{ top: `${pctX}%` }}
-                />
-              </div>
-              <span className="gizmo-readout">{rx}°</span>
-            </div>
-
             {/* Radial dial containing live Macbeth ColorChecker plane */}
             <div className="gizmo-dial-col">
               <div
@@ -233,6 +208,8 @@ export function PerspectiveGizmo({ transform, onUpdateAxis }: PerspectiveGizmoPr
                   <div
                     className="gizmo-macbeth-plane"
                     style={{
+                      width: planeW,
+                      height: planeH,
                       transform: `rotateZ(${rz}deg) rotateY(${ry}deg) rotateX(${rx}deg)`,
                     }}
                   >
@@ -251,8 +228,41 @@ export function PerspectiveGizmo({ transform, onUpdateAxis }: PerspectiveGizmoPr
               <span className="gizmo-readout">{rz}°</span>
             </div>
 
-            {/* Bottom row: horizontal value on the LEFT, equal-length horizontal bar on the right */}
-            <span className="gizmo-readout gizmo-readout-h">{ry}°</span>
+            {/* Equal-length vertical bar on the RIGHT so right thumb does not cover preview */}
+            <div className="gizmo-bar-v-col">
+              <div
+                className="gizmo-bar gizmo-bar-v"
+                role="slider"
+                tabIndex={0}
+                aria-label="Inclinazione verticale"
+                aria-valuemin={-70}
+                aria-valuemax={70}
+                aria-valuenow={rx}
+                aria-valuetext={`${rx}°`}
+                title="Trascina per inclinare su o giù (scatti di 5°)"
+                onKeyDown={handleSliderKey('rotateX', rx, -70, 70)}
+                {...makeDragHandlers('rotateX', (el, e) => updateBarXFromPointer(el, e.clientY))}
+              >
+                <span className="gizmo-track-v" aria-hidden="true" />
+                <span className="gizmo-center-tick-v" aria-hidden="true" />
+                <span
+                  className="gizmo-fill-v"
+                  aria-hidden="true"
+                  style={{
+                    top: `${Math.min(50, pctX)}%`,
+                    height: `${Math.abs(50 - pctX)}%`,
+                  }}
+                />
+                <span
+                  className="gizmo-thumb-v"
+                  aria-hidden="true"
+                  style={{ top: `${pctX}%` }}
+                />
+              </div>
+              <span className="gizmo-readout">{rx}°</span>
+            </div>
+
+            {/* Bottom row: equal-length horizontal bar on the left, horizontal value on the RIGHT */}
             <div
               className="gizmo-bar gizmo-bar-h"
               role="slider"
@@ -282,6 +292,7 @@ export function PerspectiveGizmo({ transform, onUpdateAxis }: PerspectiveGizmoPr
                 style={{ left: `${pctY}%` }}
               />
             </div>
+            <span className="gizmo-readout gizmo-readout-h">{ry}°</span>
           </div>
         </div>
       ) : (

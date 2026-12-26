@@ -2200,9 +2200,9 @@ html.is-reordering-slots * {
   }
 
   .topbar-mobile {
-    display: flex;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    justify-content: space-between;
     gap: 8px;
     width: 100%;
     min-width: 0;
@@ -2212,6 +2212,11 @@ html.is-reordering-slots * {
     width: 38px;
     height: 38px;
     flex-shrink: 0;
+    justify-self: start;
+  }
+
+  .mobile-brand-center {
+    justify-self: center;
   }
 
   .mobile-project-trigger {
@@ -2254,6 +2259,7 @@ html.is-reordering-slots * {
     height: 38px;
     padding: 0 12px;
     flex-shrink: 0;
+    justify-self: end;
   }
 
   .workspace {
@@ -3322,7 +3328,7 @@ textarea:user-invalid {
 
 .gizmo-layout {
   display: grid;
-  grid-template-columns: 34px var(--gizmo-size);
+  grid-template-columns: var(--gizmo-size) 38px;
   grid-template-rows: auto auto;
   gap: 8px 10px;
   align-items: center;
@@ -3616,7 +3622,23 @@ textarea:user-invalid {
   align-items: stretch;
   gap: 0;
   padding: 0;
+  min-height: 88px;
+  border: none;
   overflow: hidden;
+}
+
+.slot-item-row.slot-card-35mm:hover {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 14%, transparent);
+}
+
+.slot-item-row.slot-card-35mm.selected {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.slot-item-row.slot-card-35mm.is-dragging {
+  box-shadow:
+    inset 0 0 0 1.5px var(--accent),
+    0 14px 36px rgba(0, 0, 0, 0.65);
 }
 
 .slot-sprockets {
@@ -3642,8 +3664,9 @@ textarea:user-invalid {
   pointer-events: none;
   mask-repeat: repeat-y;
   -webkit-mask-repeat: repeat-y;
-  mask-position: center 2px;
-  -webkit-mask-position: center 2px;
+  /* Hole center is at y=5.5 within an 11px tile -> half-perforation at top/bottom edges */
+  mask-position: center -5.5px;
+  -webkit-mask-position: center -5.5px;
   mask-size: 13px 11px;
   -webkit-mask-size: 13px 11px;
 }
@@ -3655,14 +3678,14 @@ textarea:user-invalid {
 }
 
 .slot-sprockets::after {
-  background: color-mix(in srgb, var(--text-primary) 24%, transparent);
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='11' viewBox='0 0 13 11'%3E%3Crect x='3' y='3' width='7' height='5' rx='1.3' fill='none' stroke='white' stroke-width='0.85'/%3E%3C/svg%3E");
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='11' viewBox='0 0 13 11'%3E%3Crect x='3' y='3' width='7' height='5' rx='1.3' fill='none' stroke='white' stroke-width='0.85'/%3E%3C/svg%3E");
+  background: color-mix(in srgb, var(--text-primary) 22%, transparent);
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='11' viewBox='0 0 13 11'%3E%3Crect x='3' y='3' width='7' height='5' rx='1.3' fill='none' stroke='white' stroke-width='0.8'/%3E%3C/svg%3E");
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='11' viewBox='0 0 13 11'%3E%3Crect x='3' y='3' width='7' height='5' rx='1.3' fill='none' stroke='white' stroke-width='0.8'/%3E%3C/svg%3E");
 }
 
 .slot-optical-track {
   position: relative;
-  width: 10px;
+  width: 9px;
   flex-shrink: 0;
   background: color-mix(in srgb, var(--text-primary) 5%, transparent);
   border-left: 1px solid color-mix(in srgb, var(--text-primary) 10%, transparent);
@@ -3672,16 +3695,16 @@ textarea:user-invalid {
   content: '';
   position: absolute;
   inset: 0;
-  background: color-mix(in srgb, var(--text-primary) 42%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 38%, transparent);
   pointer-events: none;
   mask-repeat: repeat-y;
   -webkit-mask-repeat: repeat-y;
   mask-position: center top;
   -webkit-mask-position: center top;
-  mask-size: 10px 44px;
-  -webkit-mask-size: 10px 44px;
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='44' viewBox='0 0 10 44'%3E%3Cpath fill='white' d='M2.3 0 L3.1 0 L4.1 4 L3.2 7 L4.5 11 L3.4 15 L3.9 19 L3.05 23 L4.35 28 L3.3 32 L4.05 36 L3.15 40 L3.1 44 L2.3 44 L2.25 40 L1.35 36 L2.1 32 L1.05 28 L2.35 23 L1.5 19 L2.0 15 L0.9 11 L2.2 7 L1.3 4 Z'/%3E%3Cpath fill='white' d='M6.85 0 L7.75 0 L8.4 3 L9.0 7 L7.85 12 L8.7 16 L7.7 20 L8.85 25 L8.0 29 L9.1 34 L7.9 38 L8.5 41 L7.75 44 L6.85 44 L6.1 41 L6.7 38 L5.5 34 L6.6 29 L5.75 25 L6.9 20 L5.9 16 L6.75 12 L5.6 7 L6.2 3 Z'/%3E%3C/svg%3E");
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='44' viewBox='0 0 10 44'%3E%3Cpath fill='white' d='M2.3 0 L3.1 0 L4.1 4 L3.2 7 L4.5 11 L3.4 15 L3.9 19 L3.05 23 L4.35 28 L3.3 32 L4.05 36 L3.15 40 L3.1 44 L2.3 44 L2.25 40 L1.35 36 L2.1 32 L1.05 28 L2.35 23 L1.5 19 L2.0 15 L0.9 11 L2.2 7 L1.3 4 Z'/%3E%3Cpath fill='white' d='M6.85 0 L7.75 0 L8.4 3 L9.0 7 L7.85 12 L8.7 16 L7.7 20 L8.85 25 L8.0 29 L9.1 34 L7.9 38 L8.5 41 L7.75 44 L6.85 44 L6.1 41 L6.7 38 L5.5 34 L6.6 29 L5.75 25 L6.9 20 L5.9 16 L6.75 12 L5.6 7 L6.2 3 Z'/%3E%3C/svg%3E");
+  mask-size: 9px 48px;
+  -webkit-mask-size: 9px 48px;
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='48' viewBox='0 0 9 48'%3E%3Cpath fill='white' d='M4.1 0 C4.1 2, 5.6 2.5, 5.6 4.5 C5.6 6.5, 4.3 7, 4.3 9 C4.3 11, 7.2 12, 7.2 14.5 C7.2 17, 4.8 18, 4.8 20 C4.8 22, 6.4 23, 6.4 25 C6.4 27, 4.4 28, 4.4 30 C4.4 32, 7.8 33.5, 7.8 36 C7.8 38.5, 5.0 39.5, 5.0 41.5 C5.0 43.5, 6.0 44.5, 6.0 46 C6.0 47, 4.9 47.4, 4.9 48 L4.1 48 C4.1 47.4, 3.0 47, 3.0 46 C3.0 44.5, 4.0 43.5, 4.0 41.5 C4.0 39.5, 1.2 38.5, 1.2 36 C1.2 33.5, 4.6 32, 4.6 30 C4.6 28, 2.6 27, 2.6 25 C2.6 23, 4.2 22, 4.2 20 C4.2 18, 1.8 17, 1.8 14.5 C1.8 12, 4.7 11, 4.7 9 C4.7 7, 3.4 6.5, 3.4 4.5 C3.4 2.5, 4.9 2, 4.9 0 Z'/%3E%3C/svg%3E");
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='48' viewBox='0 0 9 48'%3E%3Cpath fill='white' d='M4.1 0 C4.1 2, 5.6 2.5, 5.6 4.5 C5.6 6.5, 4.3 7, 4.3 9 C4.3 11, 7.2 12, 7.2 14.5 C7.2 17, 4.8 18, 4.8 20 C4.8 22, 6.4 23, 6.4 25 C6.4 27, 4.4 28, 4.4 30 C4.4 32, 7.8 33.5, 7.8 36 C7.8 38.5, 5.0 39.5, 5.0 41.5 C5.0 43.5, 6.0 44.5, 6.0 46 C6.0 47, 4.9 47.4, 4.9 48 L4.1 48 C4.1 47.4, 3.0 47, 3.0 46 C3.0 44.5, 4.0 43.5, 4.0 41.5 C4.0 39.5, 1.2 38.5, 1.2 36 C1.2 33.5, 4.6 32, 4.6 30 C4.6 28, 2.6 27, 2.6 25 C2.6 23, 4.2 22, 4.2 20 C4.2 18, 1.8 17, 1.8 14.5 C1.8 12, 4.7 11, 4.7 9 C4.7 7, 3.4 6.5, 3.4 4.5 C3.4 2.5, 4.9 2, 4.9 0 Z'/%3E%3C/svg%3E");
 }
 
 .slot-card-body {

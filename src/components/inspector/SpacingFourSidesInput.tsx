@@ -118,10 +118,7 @@ export function SpacingFourSidesInput({
         <button
           type="button"
           className={`scope-btn ${mode === 'uniform' ? 'active' : ''}`}
-          onClick={() => {
-            setMode('uniform');
-            if (!allEqual) onUniform();
-          }}
+          onClick={() => setMode('uniform')}
         >
           Uniforme
         </button>

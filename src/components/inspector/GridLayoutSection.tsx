@@ -196,7 +196,7 @@ export function GridLayoutSection({
               </select>
             </div>
 
-            <div className="row-2">
+            <div className="row-2 row-2-always">
               <NumericField
                 label="Larghezza"
                 value={grid.canvasWidth}
@@ -226,7 +226,7 @@ export function GridLayoutSection({
         )}
 
         {grid.sizingMode === 'fixed-slot' && (
-          <div className="row-2">
+          <div className="row-2 row-2-always">
             <NumericField
               label="Larghezza"
               value={grid.slotWidth}
@@ -258,7 +258,7 @@ export function GridLayoutSection({
         )}
 
         {grid.layoutMode === 'manual' && (
-          <div className="row-2">
+          <div className="row-2 row-2-always">
             <NumericField
               label="Colonne"
               value={grid.columns}
@@ -395,7 +395,7 @@ export function GridLayoutSection({
               />
             </div>
           </div>
-          <div className="row-2">
+          <div className="row-2 row-2-always">
             <NumericField
               label="Orizzontale"
               value={globalStyle.gapX}
@@ -543,7 +543,11 @@ export function GridLayoutSection({
           })}
         </div>
 
-        <PerspectiveGizmo transform={t} onUpdateAxis={updateAxis} />
+        <PerspectiveGizmo
+          transform={t}
+          aspectRatio={metrics.canvasWidth / Math.max(1, metrics.canvasHeight)}
+          onUpdateAxis={updateAxis}
+        />
       </section>
     </>
   );
