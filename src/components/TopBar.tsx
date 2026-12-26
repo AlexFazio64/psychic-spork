@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  CircleHelp,
   Copy,
   Download,
   FileJson,
@@ -35,6 +36,7 @@ interface TopBarProps {
   onCycleFocusMode: () => void;
   onOpenSettings: () => void;
   onOpenExport: () => void;
+  onOpenOnboarding: () => void;
   onToggleFullscreen: () => void;
 }
 
@@ -44,6 +46,7 @@ export function TopBar({
   onCycleFocusMode,
   onOpenSettings,
   onOpenExport,
+  onOpenOnboarding,
   onToggleFullscreen,
 }: TopBarProps) {
   const {
@@ -412,6 +415,16 @@ export function TopBar({
           <button
             type="button"
             className="icon-btn bordered"
+            onClick={onOpenOnboarding}
+            title="Guida introduttiva"
+            aria-label="Guida introduttiva"
+          >
+            <CircleHelp size={17} />
+          </button>
+
+          <button
+            type="button"
+            className="icon-btn bordered"
             onClick={onOpenSettings}
             title={hasApiKey ? 'Impostazioni e tema' : 'Configura chiave TMDB o tema'}
             aria-label="Impostazioni"
@@ -574,6 +587,18 @@ export function TopBar({
                   <Settings size={16} />
                   <span style={{ flex: 1, textAlign: 'left' }}>Impostazioni e tema</span>
                   {!hasApiKey && <span className="pill warn">Chiave mancante</span>}
+                </button>
+
+                <button
+                  type="button"
+                  className="btn drawer-list-btn"
+                  onClick={() => {
+                    closeDrawer();
+                    onOpenOnboarding();
+                  }}
+                >
+                  <CircleHelp size={16} />
+                  <span>Guida introduttiva</span>
                 </button>
 
                 <button

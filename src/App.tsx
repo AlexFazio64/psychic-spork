@@ -4,6 +4,7 @@ import { CollageViewport, type CanvasFocusMode } from './components/CollageViewp
 import { ExportModal } from './components/ExportModal.tsx';
 import { ImagePickerModal } from './components/ImagePickerModal.tsx';
 import { LeftSidebar, type SidebarTab } from './components/LeftSidebar.tsx';
+import { OnboardingModal } from './components/OnboardingModal.tsx';
 import {
   RightInspector,
   type InspectorJumpRequest,
@@ -13,6 +14,7 @@ import { TopBar } from './components/TopBar.tsx';
 import { ViewportGuard } from './components/ViewportGuard.tsx';
 import { getBatchCounts } from './domain/batch.ts';
 import { StudioProvider, useStudio } from './state/studioContext.tsx';
+import { markOnboardingDone } from './storage/localStore.ts';
 import { useThemePreference } from './storage/theme.ts';
 
 type MobilePane = 'films' | 'preview' | 'editor';
@@ -45,7 +47,7 @@ function ToastHost() {
 }
 
 function StudioShell() {
-  const { state } = useStudio();
+  const { state, onboardingResetNonce } = useStudio();
   const theme = useThemePreference();
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('search');
   const [mobilePane, setMobilePane] = useState<MobilePane>('preview');
@@ -54,9 +56,17 @@ function StudioShell() {
   const [fullscreenNonce, setFullscreenNonce] = useState(0);
   const [scrollToSelectedNonce, setScrollToSelectedNonce] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<'api' | 'storage'>('api');
   const [exportOpen, setExportOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState<boolean>(state.shouldAutoOpenOnboarding);
   const [focusMode, setFocusMode] = useState<CanvasFocusMode>('off');
   const pendingCanvasScrollRef = useRef(false);
+
+  useEffect(() => {
+    if (onboardingResetNonce > 0) {
+      setOnboardingOpen(true);
+    }
+  }, [onboardingResetNonce]);
 
   const batchCounts = useMemo(
     () => getBatchCounts(state.project.batchQueue),
@@ -91,14 +101,30 @@ function StudioShell() {
     setFocusMode((prev) => (prev === 'off' ? 'dim' : prev === 'dim' ? 'blur' : 'off'));
   };
 
+  const handleFinishOnboarding = () => {
+    markOnboardingDone();
+    setOnboardingOpen(false);
+  };
+
+  const handleOpenTmdbFromOnboarding = () => {
+    markOnboardingDone();
+    setOnboardingOpen(false);
+    setSettingsInitialTab('api');
+    setSettingsOpen(true);
+  };
+
   return (
     <div className="studio-shell">
       <TopBar
         effectiveScale={effectiveScale}
         focusMode={focusMode}
         onCycleFocusMode={cycleFocusMode}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={() => {
+          setSettingsInitialTab('api');
+          setSettingsOpen(true);
+        }}
         onOpenExport={() => setExportOpen(true)}
+        onOpenOnboarding={() => setOnboardingOpen(true)}
         onToggleFullscreen={() => {
           setMobilePane('preview');
           setFullscreenNonce((n) => n + 1);
@@ -109,7 +135,10 @@ function StudioShell() {
         <LeftSidebar
           tab={sidebarTab}
           onTabChange={setSidebarTab}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={() => {
+            setSettingsInitialTab('api');
+            setSettingsOpen(true);
+          }}
           scrollToSelectedNonce={scrollToSelectedNonce}
         />
 
@@ -174,12 +203,18 @@ function StudioShell() {
       <ImagePickerModal />
       <SettingsModal
         open={settingsOpen}
+        initialTab={settingsInitialTab}
         onClose={() => setSettingsOpen(false)}
         themePreference={theme.preference}
         systemTheme={theme.systemScheme}
         onThemePreferenceChange={theme.setPreference}
       />
       <ExportModal open={exportOpen} onClose={() => setExportOpen(false)} />
+      <OnboardingModal
+        open={onboardingOpen}
+        onFinish={handleFinishOnboarding}
+        onOpenTmdbSettings={handleOpenTmdbFromOnboarding}
+      />
       <ToastHost />
       <ViewportGuard />
     </div>

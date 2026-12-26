@@ -56,7 +56,7 @@ export async function seedProject(context: BrowserContext, project: Project): Pr
           projects: [{ id: p.id, name: p.name, updatedAt: p.updatedAt, itemCount: p.items.length }],
         }),
       );
-      localStorage.setItem('ps_onboarding_done', '1');
+      localStorage.setItem('ps_onboarding_done_v1', '1');
     },
     { project },
   );
