@@ -1,5 +1,4 @@
 import { computeLastRowOffsetPx, type GridMetrics } from '../domain/layout.ts';
-import { resolveSlotStyle } from '../domain/styles.ts';
 import {
   applyAffine,
   IDENTITY_AFFINE,
@@ -126,11 +125,9 @@ export function computeSlotGeometries(
     const slotY = cellY + metrics.extraTop;
     const cx = cellX + slotW / 2;
     const cy = cellY + cellH / 2;
-    const rotationDeg = resolveSlotStyle(
-      project.globalStyle,
-      item.styleOverride,
-      metrics.slotHeight,
-    ).rotation;
+    // Option A: rotation applies only to the image inside the slot clip,
+    // so the slot frame, highlight, and hit-test stay axis-aligned.
+    const rotationDeg = 0;
 
     out.push({
       slotId: item.slotId,

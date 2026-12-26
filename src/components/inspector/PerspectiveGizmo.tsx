@@ -95,6 +95,9 @@ export function PerspectiveGizmo({ transform, onUpdateAxis }: PerspectiveGizmoPr
     onPointerCancel: () => {
       if (draggingRef.current === axis) draggingRef.current = null;
     },
+    onContextMenu: (e: React.MouseEvent<HTMLDivElement>) => {
+      e.preventDefault();
+    },
     onDoubleClick: () => {
       onUpdateAxis({ [axis]: 0 });
     },

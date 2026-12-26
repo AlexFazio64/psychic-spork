@@ -59,6 +59,7 @@ interface SpacingFourSidesInputProps {
   ariaPrefix: string;
   unitAriaLabel: string;
   onChangeSide: (side: keyof BoxSpacing, value: number) => void;
+  onChangeAll: (value: number) => void;
   onUniform: () => void;
   onChangeUnit: (next: SizeUnit) => void;
 }
@@ -72,6 +73,7 @@ export function SpacingFourSidesInput({
   ariaPrefix,
   unitAriaLabel,
   onChangeSide,
+  onChangeAll,
   onUniform,
   onChangeUnit,
 }: SpacingFourSidesInputProps) {
@@ -142,13 +144,7 @@ export function SpacingFourSidesInput({
             max={unit === 'pct' ? Math.min(25, max) : Math.min(120, max)}
             step={unit === 'pct' ? 0.5 : 1}
             value={Math.min(unit === 'pct' ? Math.min(25, max) : Math.min(120, max), values.top)}
-            onChange={(e) => {
-              const val = Number(e.target.value);
-              onChangeSide('top', val);
-              onChangeSide('right', val);
-              onChangeSide('bottom', val);
-              onChangeSide('left', val);
-            }}
+            onChange={(e) => onChangeAll(Number(e.target.value))}
           />
           <NumericInput
             style={{ width: 74, flexShrink: 0 }}
@@ -158,12 +154,7 @@ export function SpacingFourSidesInput({
             step={unit === 'pct' ? 0.5 : 1}
             allowFloat={unit === 'pct'}
             ariaLabel={`Valore ${ariaPrefix.toLowerCase()} uniforme`}
-            onCommit={(val) => {
-              onChangeSide('top', val);
-              onChangeSide('right', val);
-              onChangeSide('bottom', val);
-              onChangeSide('left', val);
-            }}
+            onCommit={(val) => onChangeAll(val)}
           />
         </div>
       ) : (

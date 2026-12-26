@@ -98,7 +98,7 @@ export function CaptionSection({
               }
             }}
           >
-            Interno (sopra locandina)
+            Sopra locandina
           </button>
           <button
             type="button"
@@ -119,7 +119,7 @@ export function CaptionSection({
               }
             }}
           >
-            Esterno (fuori locandina)
+            Fuori locandina
           </button>
         </div>
       </div>
@@ -244,7 +244,7 @@ export function CaptionSection({
         sample="Il Padrino · 1972"
       />
 
-      <div className="row-2">
+      <div className="row-2" style={{ alignItems: 'end' }}>
         <NumericField
           label="Dimensione"
           value={activeCaption.fontSize}
@@ -460,35 +460,36 @@ export function CaptionSection({
               </span>
             </button>
           </div>
+        </div>
+      </div>
 
-          <div className="caption-btn-group">
-            {([1, 2] as const).map((lines) => (
-              <button
-                key={lines}
-                type="button"
-                className={`fmt-btn ${activeCaption.maxLines === lines ? 'active' : ''}`}
-                aria-label={`Massimo ${lines} ${lines === 1 ? 'riga' : 'righe'}`}
-                aria-pressed={activeCaption.maxLines === lines}
-                title={`Massimo ${lines} ${lines === 1 ? 'riga' : 'righe'}`}
-                onClick={() => {
-                  if (effectiveScope === 'slot' && selectedSlot) {
-                    dispatch({
-                      type: 'UPDATE_SLOT_OVERRIDE',
-                      slotId: selectedSlot.slotId,
-                      patch: { caption: { maxLines: lines } },
-                    });
-                  } else {
-                    dispatch({
-                      type: 'UPDATE_GLOBAL_STYLE',
-                      patch: { caption: { ...globalStyle.caption, maxLines: lines } },
-                    });
-                  }
-                }}
-              >
-                <span style={{ fontSize: 11, fontWeight: 600 }}>{lines}R</span>
-              </button>
-            ))}
-          </div>
+      <div className="field">
+        <span className="field-label">Righe massime</span>
+        <div className="scope-bar" role="group" aria-label="Righe massime titolo">
+          {([1, 2] as const).map((lines) => (
+            <button
+              key={lines}
+              type="button"
+              className={`scope-btn ${activeCaption.maxLines === lines ? 'active' : ''}`}
+              aria-pressed={activeCaption.maxLines === lines}
+              onClick={() => {
+                if (effectiveScope === 'slot' && selectedSlot) {
+                  dispatch({
+                    type: 'UPDATE_SLOT_OVERRIDE',
+                    slotId: selectedSlot.slotId,
+                    patch: { caption: { maxLines: lines } },
+                  });
+                } else {
+                  dispatch({
+                    type: 'UPDATE_GLOBAL_STYLE',
+                    patch: { caption: { ...globalStyle.caption, maxLines: lines } },
+                  });
+                }
+              }}
+            >
+              {lines === 1 ? '1 riga' : '2 righe'}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -675,6 +676,97 @@ export function CaptionSection({
             />
           </label>
         </div>
+      )}
+
+      {activeCaption.placement === 'outside' && (
+        <details className="field collapsible-field" style={{ gap: 8 }}>
+          <summary className="field-label collapsible-summary">
+            <span>Container esterno</span>
+          </summary>
+          <div className="field" style={{ gap: 8, marginTop: 6 }}>
+            <div className="row-2" style={{ alignItems: 'end' }}>
+              <NumericField
+                label="Distanza"
+                value={activeCaption.outsideGap ?? 2}
+                min={0}
+                max={80}
+                step={1}
+                unitSuffix="px"
+                ariaLabel="Distanza container titolo dalla locandina"
+                onCommit={(outsideGap) => {
+                  if (effectiveScope === 'slot' && selectedSlot) {
+                    dispatch({
+                      type: 'UPDATE_SLOT_OVERRIDE',
+                      slotId: selectedSlot.slotId,
+                      patch: { caption: { outsideGap } },
+                    });
+                  } else {
+                    dispatch({
+                      type: 'UPDATE_GLOBAL_STYLE',
+                      patch: { caption: { ...globalStyle.caption, outsideGap } },
+                    });
+                  }
+                }}
+              />
+              <NumericField
+                label="Raggio angoli"
+                value={activeCaption.borderRadius ?? 6}
+                min={0}
+                max={60}
+                step={1}
+                unitSuffix="px"
+                ariaLabel="Raggio angoli container titolo"
+                onCommit={(borderRadius) => {
+                  if (effectiveScope === 'slot' && selectedSlot) {
+                    dispatch({
+                      type: 'UPDATE_SLOT_OVERRIDE',
+                      slotId: selectedSlot.slotId,
+                      patch: { caption: { borderRadius } },
+                    });
+                  } else {
+                    dispatch({
+                      type: 'UPDATE_GLOBAL_STYLE',
+                      patch: { caption: { ...globalStyle.caption, borderRadius } },
+                    });
+                  }
+                }}
+              />
+            </div>
+            <NumericField
+              label="Padding orizzontale"
+              value={
+                activeCaption.paddingX ??
+                Math.max(
+                  6,
+                  Math.round(
+                    (activeCaption.fontSizeUnit === 'pct'
+                      ? (activeCaption.fontSize * metrics.slotHeight) / 100
+                      : activeCaption.fontSize) * 0.4,
+                  ),
+                )
+              }
+              min={0}
+              max={120}
+              step={1}
+              unitSuffix="px"
+              ariaLabel="Padding orizzontale container titolo"
+              onCommit={(paddingX) => {
+                if (effectiveScope === 'slot' && selectedSlot) {
+                  dispatch({
+                    type: 'UPDATE_SLOT_OVERRIDE',
+                    slotId: selectedSlot.slotId,
+                    patch: { caption: { paddingX } },
+                  });
+                } else {
+                  dispatch({
+                    type: 'UPDATE_GLOBAL_STYLE',
+                    patch: { caption: { ...globalStyle.caption, paddingX } },
+                  });
+                }
+              }}
+            />
+          </div>
+        </details>
       )}
     </>
   )}

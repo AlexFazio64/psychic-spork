@@ -435,6 +435,12 @@ export function GridLayoutSection({
               patch: { outerPadding: createUniformSpacing(globalStyle.outerPadding.top) },
             })
           }
+          onChangeAll={(val) =>
+            dispatch({
+              type: 'UPDATE_GLOBAL_STYLE',
+              patch: { outerPadding: createUniformSpacing(val) },
+            })
+          }
           onChangeSide={(side, val) =>
             dispatch({
               type: 'UPDATE_GLOBAL_STYLE',
@@ -467,6 +473,16 @@ export function GridLayoutSection({
             });
           }}
         />
+
+        {grid.sizingMode === 'fixed-canvas' &&
+          grid.slotFit === 'keep-ratio' &&
+          (metrics.gridOffsetX > 1 || metrics.gridOffsetY > 1) && (
+            <p className="field-hint">
+              Centrato nel formato fisso: margine effettivo{' '}
+              {Math.round(metrics.outerPaddingPx.left + metrics.gridOffsetX)}×
+              {Math.round(metrics.outerPaddingPx.top + metrics.gridOffsetY)} px.
+            </p>
+          )}
       </section>
 
       <section className="inspector-section">

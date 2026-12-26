@@ -64,6 +64,7 @@ export function ImagePickerModal() {
     error?: string;
   } | null>(null);
   const [dropActive, setDropActive] = useState(false);
+  const [interactReady, setInteractReady] = useState(false);
 
   const slot = useMemo(
     () =>
@@ -78,6 +79,8 @@ export function ImagePickerModal() {
     if (!dialog) return;
 
     if (pickerRequest && slot) {
+      setInteractReady(false);
+      const timer = window.setTimeout(() => setInteractReady(true), 260);
       setTab(
         pickerRequest.initialTab === 'tmdb' && !slot.tmdb
           ? slot.status === 'placeholder'
@@ -92,8 +95,10 @@ export function ImagePickerModal() {
         setImages([]);
       }
       if (!dialog.open) dialog.showModal();
+      return () => window.clearTimeout(timer);
     } else if (dialog.open) {
       dialog.close();
+      setInteractReady(false);
     }
   }, [pickerRequest, slot]);
 
@@ -289,7 +294,10 @@ export function ImagePickerModal() {
       onClose={closeImagePicker}
     >
       {pickerRequest && slot && (
-        <div className="modal-inner">
+        <div
+          className="modal-inner"
+          style={{ pointerEvents: interactReady ? 'auto' : 'none' }}
+        >
           <div className="modal-header" style={{ alignItems: 'center' }}>
             <h2>
               Locandina · {slot.tmdb?.title || slot.rawQuery || 'Vuota'}

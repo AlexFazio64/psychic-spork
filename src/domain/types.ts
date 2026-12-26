@@ -120,6 +120,10 @@ export interface CaptionStyle {
   paddingY: number;
   paddingYUnit: SizeUnit;
   maxLines: 1 | 2;
+  /** Optional outer caption container controls (used when placement === 'outside') */
+  outsideGap?: number;
+  paddingX?: number;
+  borderRadius?: number;
 }
 
 export type YearBadgePosition =
@@ -134,7 +138,7 @@ export type YearBadgePosition =
   | 'bottom-right'
   | 'full-slot';
 export type YearBadgeFormat = 'YYYY' | 'YY_SPLIT' | 'YY';
-export type YearBadgeRotation = 0 | 90;
+export type YearBadgeRotation = 0 | 90 | 180 | 270;
 
 export interface YearBadgeStyle {
   enabled: boolean;

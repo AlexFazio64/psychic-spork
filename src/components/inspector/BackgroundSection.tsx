@@ -247,9 +247,11 @@ export function BackgroundSection({
         </div>
       )}
 
-      <div className="field" style={{ gap: 8 }}>
-        <label className="field">
-          <span className="field-label">Sfondo locandina</span>
+      <details className="field collapsible-field" style={{ gap: 8 }}>
+        <summary className="field-label collapsible-summary">
+          <span>Sfondo locandina</span>
+        </summary>
+        <div className="field" style={{ gap: 8, marginTop: 6 }}>
           <select
             className="select"
             aria-label="Sfondo locandina"
@@ -263,74 +265,74 @@ export function BackgroundSection({
             <option value="linear-gradient">Sfumatura lineare</option>
             <option value="radial-gradient">Sfumatura radiale</option>
           </select>
-        </label>
 
-        {(activeSlotBg.type === 'solid' || activeSlotBg.type === 'ambient-blur') && (
-          <div className="color-input-wrap">
-            <input
-              className="color-swatch"
-              type="color"
-              value={activeSlotBg.color}
-              onChange={(e) => updateBackground('slot', { color: e.target.value })}
-            />
-            <input
-              className="input"
-              value={activeSlotBg.color}
-              onChange={(e) => updateBackground('slot', { color: e.target.value })}
-            />
-          </div>
-        )}
-
-        {(activeSlotBg.type === 'linear-gradient' ||
-          activeSlotBg.type === 'radial-gradient') && (
-          <div className="row-2">
+          {(activeSlotBg.type === 'solid' || activeSlotBg.type === 'ambient-blur') && (
             <div className="color-input-wrap">
               <input
                 className="color-swatch"
                 type="color"
-                value={activeSlotBg.gradientFrom}
-                onChange={(e) => updateBackground('slot', { gradientFrom: e.target.value })}
+                value={activeSlotBg.color}
+                onChange={(e) => updateBackground('slot', { color: e.target.value })}
               />
               <input
                 className="input"
-                value={activeSlotBg.gradientFrom}
-                onChange={(e) => updateBackground('slot', { gradientFrom: e.target.value })}
+                value={activeSlotBg.color}
+                onChange={(e) => updateBackground('slot', { color: e.target.value })}
               />
             </div>
-            <div className="color-input-wrap">
-              <input
-                className="color-swatch"
-                type="color"
-                value={activeSlotBg.gradientTo}
-                onChange={(e) => updateBackground('slot', { gradientTo: e.target.value })}
-              />
-              <input
-                className="input"
-                value={activeSlotBg.gradientTo}
-                onChange={(e) => updateBackground('slot', { gradientTo: e.target.value })}
-              />
-            </div>
-          </div>
-        )}
+          )}
 
-        {activeSlotBg.type === 'linear-gradient' && (
-          <label className="field">
-            <span className="field-label">
-              <span>Direzione sfumatura</span>
-              <span className="field-range">{activeSlotBg.gradientAngle}°</span>
-            </span>
-            <input
-              type="range"
-              min={0}
-              max={360}
-              value={activeSlotBg.gradientAngle}
-              onChange={(e) =>
-                updateBackground('slot', { gradientAngle: Number(e.target.value) })
-              }
-            />
-          </label>
-        )}
-      </div>
+          {(activeSlotBg.type === 'linear-gradient' ||
+            activeSlotBg.type === 'radial-gradient') && (
+            <div className="row-2">
+              <div className="color-input-wrap">
+                <input
+                  className="color-swatch"
+                  type="color"
+                  value={activeSlotBg.gradientFrom}
+                  onChange={(e) => updateBackground('slot', { gradientFrom: e.target.value })}
+                />
+                <input
+                  className="input"
+                  value={activeSlotBg.gradientFrom}
+                  onChange={(e) => updateBackground('slot', { gradientFrom: e.target.value })}
+                />
+              </div>
+              <div className="color-input-wrap">
+                <input
+                  className="color-swatch"
+                  type="color"
+                  value={activeSlotBg.gradientTo}
+                  onChange={(e) => updateBackground('slot', { gradientTo: e.target.value })}
+                />
+                <input
+                  className="input"
+                  value={activeSlotBg.gradientTo}
+                  onChange={(e) => updateBackground('slot', { gradientTo: e.target.value })}
+                />
+              </div>
+            </div>
+          )}
+
+          {activeSlotBg.type === 'linear-gradient' && (
+            <label className="field">
+              <span className="field-label">
+                <span>Direzione sfumatura</span>
+                <span className="field-range">{activeSlotBg.gradientAngle}°</span>
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={360}
+                value={activeSlotBg.gradientAngle}
+                onChange={(e) =>
+                  updateBackground('slot', { gradientAngle: Number(e.target.value) })
+                }
+              />
+            </label>
+          )}
+        </div>
+      </details>
 
       <SpacingFourSidesInput
         label="Spaziatura interna"
@@ -342,6 +344,21 @@ export function BackgroundSection({
         unitAriaLabel="Unità spaziatura interna"
         onUniform={() => {
           const nextPad = createUniformSpacing(activeSlotPad.top);
+          if (effectiveScope === 'slot' && selectedSlot) {
+            dispatch({
+              type: 'UPDATE_SLOT_OVERRIDE',
+              slotId: selectedSlot.slotId,
+              patch: { slotPadding: nextPad, slotPaddingUnit: activeSlotPadUnit },
+            });
+          } else {
+            dispatch({
+              type: 'UPDATE_GLOBAL_STYLE',
+              patch: { slotPadding: nextPad, slotPaddingUnit: activeSlotPadUnit },
+            });
+          }
+        }}
+        onChangeAll={(val) => {
+          const nextPad = createUniformSpacing(val);
           if (effectiveScope === 'slot' && selectedSlot) {
             dispatch({
               type: 'UPDATE_SLOT_OVERRIDE',

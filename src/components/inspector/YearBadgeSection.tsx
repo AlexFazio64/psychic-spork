@@ -8,10 +8,11 @@ import type {
   CaptionStyle,
   YearBadgeFormat,
   YearBadgePosition,
+  YearBadgeRotation,
   YearBadgeStyle,
 } from '../../domain/types.ts';
 import { FontPreviewChip } from '../FontPreviewChip.tsx';
-import { NumericField, UnitSwitch } from '../NumericField.tsx';
+import { NumericField } from '../NumericField.tsx';
 
 interface YearBadgeSectionProps {
   activeCaption: CaptionStyle;
@@ -106,7 +107,7 @@ export function YearBadgeSection({
             [
               ['YYYY', '1994'],
               ['YY_SPLIT', 'split'],
-              ['YY', '94'],
+              ['YY', '’94'],
             ] as Array<[YearBadgeFormat, string]>
           ).map(([val, label]) => (
             <button
@@ -136,22 +137,30 @@ export function YearBadgeSection({
           ))}
           <button
             type="button"
-            className={`chip-btn ${activeYearBadge.rotation === 90 ? 'active' : ''}`}
-            aria-pressed={activeYearBadge.rotation === 90}
-            aria-label="Ruota di 90 gradi"
-            title="Ruota di 90°"
+            className={`chip-btn ${activeYearBadge.rotation !== 0 ? 'active' : ''}`}
+            aria-label={`Ruota in senso orario (${activeYearBadge.rotation}°)`}
+            title={`Ruota +90° (attuale: ${activeYearBadge.rotation}°)`}
             style={{
               height: 40,
               display: 'inline-flex',
+              flexDirection: 'column',
               alignItems: 'center',
               justifyContent: 'center',
+              gap: 1,
               padding: 0,
             }}
             onClick={() =>
-              updateYearBadge({ rotation: activeYearBadge.rotation === 90 ? 0 : 90 })
+              updateYearBadge({
+                rotation: ((activeYearBadge.rotation + 90) % 360) as YearBadgeRotation,
+              })
             }
           >
-            <RotateCw size={15} />
+            <RotateCw size={14} />
+            {activeYearBadge.rotation !== 0 && (
+              <span style={{ fontSize: 9.5, fontFamily: 'var(--font-mono)', lineHeight: 1 }}>
+                {activeYearBadge.rotation}°
+              </span>
+            )}
           </button>
         </div>
       </div>
@@ -241,93 +250,56 @@ export function YearBadgeSection({
         sample={
           activeYearBadge.format === 'YY'
             ? activeYearBadge.parentheses
-              ? '(95)'
-              : '95'
+              ? '(’95)'
+              : '’95'
             : activeYearBadge.parentheses
               ? '(1995)'
               : '1995'
         }
       />
 
-      <div className="row-2">
-        <NumericField
-          label="Dimensione"
-          value={activeYearBadge.fontSize}
-          min={activeYearBadge.fontSizeUnit === 'pct' ? 1 : 8}
-          max={activeYearBadge.fontSizeUnit === 'pct' ? 60 : 320}
-          step={activeYearBadge.fontSizeUnit === 'pct' ? 0.5 : 1}
-          allowFloat={activeYearBadge.fontSizeUnit === 'pct'}
-          unitSuffix={activeYearBadge.fontSizeUnit === 'pct' ? '%' : 'px'}
-          ariaLabel="Dimensione font badge anno"
-          onCommit={(fontSize) => updateYearBadge({ fontSize })}
-        />
-        <NumericField
-          label="Tracking"
-          value={activeYearBadge.letterSpacing}
-          min={-0.1}
-          max={0.6}
-          step={0.02}
-          allowFloat
-          unitSuffix="em"
-          ariaLabel="Tracking badge anno"
-          onCommit={(letterSpacing) => updateYearBadge({ letterSpacing })}
-        />
-      </div>
+      <NumericField
+        label="Dimensione"
+        value={activeYearBadge.fontSize}
+        min={activeYearBadge.fontSizeUnit === 'pct' ? 1 : 8}
+        max={activeYearBadge.fontSizeUnit === 'pct' ? 60 : 320}
+        step={activeYearBadge.fontSizeUnit === 'pct' ? 0.5 : 1}
+        allowFloat={activeYearBadge.fontSizeUnit === 'pct'}
+        unit={activeYearBadge.fontSizeUnit}
+        unitAriaLabel="Unità dimensione badge anno"
+        ariaLabel="Dimensione font badge anno"
+        onUnitChange={(nextUnit) =>
+          updateYearBadge({
+            fontSizeUnit: nextUnit,
+            fontSize: convertUnitValue(
+              activeYearBadge.fontSize,
+              activeYearBadge.fontSizeUnit,
+              nextUnit,
+              metrics.slotHeight,
+            ),
+          })
+        }
+        onCommit={(fontSize) => updateYearBadge({ fontSize })}
+      />
 
-      <div className="inline-row" style={{ justifyContent: 'space-between' }}>
-        <span className="field-label" style={{ margin: 0 }}>Unità dimensione</span>
-        <UnitSwitch
-          unit={activeYearBadge.fontSizeUnit}
-          ariaLabel="Unità dimensione badge anno"
-          onChange={(nextUnit) =>
-            updateYearBadge({
-              fontSizeUnit: nextUnit,
-              fontSize: convertUnitValue(
-                activeYearBadge.fontSize,
-                activeYearBadge.fontSizeUnit,
-                nextUnit,
-                metrics.slotHeight,
-              ),
-            })
-          }
-        />
-      </div>
-
-      <div className="row-2">
-        <label className="field">
-          <span className="field-label">Colore testo</span>
-          <div className="color-input-wrap">
-            <input
-              className="color-swatch"
-              type="color"
-              value={activeYearBadge.color}
-              onChange={(e) => updateYearBadge({ color: e.target.value })}
-            />
-            <input
-              className="input"
-              value={activeYearBadge.color}
-              onChange={(e) => updateYearBadge({ color: e.target.value })}
-            />
-          </div>
-        </label>
-        <label className="field">
-          <span className="field-label">
-            <span>Opacità testo</span>
-            <span>{Math.round(activeYearBadge.textOpacity * 100)}%</span>
-          </span>
+      <label className="field">
+        <span className="field-label">Colore testo</span>
+        <div className="color-input-wrap">
           <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.05}
-            aria-label="Opacità testo badge anno"
-            value={activeYearBadge.textOpacity}
-            onChange={(e) => updateYearBadge({ textOpacity: Number(e.target.value) })}
+            className="color-swatch"
+            type="color"
+            value={activeYearBadge.color}
+            onChange={(e) => updateYearBadge({ color: e.target.value })}
           />
-        </label>
-      </div>
+          <input
+            className="input"
+            value={activeYearBadge.color}
+            onChange={(e) => updateYearBadge({ color: e.target.value })}
+          />
+        </div>
+      </label>
 
-      <div className="row-2">
+      <div className="row-2" style={{ alignItems: 'end' }}>
         <label className="field">
           <span className="field-label">Colore sfondo</span>
           <div className="color-input-wrap">
@@ -361,69 +333,105 @@ export function YearBadgeSection({
         </label>
       </div>
 
-      {activeYearBadge.position !== 'full-slot' && (
-        <>
-          <div className="row-2">
+      <details className="field collapsible-field" style={{ gap: 8 }}>
+        <summary className="field-label collapsible-summary">
+          <span>Aspetto avanzato badge</span>
+        </summary>
+        <div className="field" style={{ gap: 8, marginTop: 6 }}>
+          <div className="row-2" style={{ alignItems: 'end' }}>
             <NumericField
-              label="Padding X"
-              value={activeYearBadge.paddingX}
-              min={0}
-              max={activeYearBadge.paddingUnit === 'pct' ? 30 : 200}
-              step={activeYearBadge.paddingUnit === 'pct' ? 0.2 : 1}
-              allowFloat={activeYearBadge.paddingUnit === 'pct'}
-              unitSuffix={activeYearBadge.paddingUnit === 'pct' ? '%' : 'px'}
-              ariaLabel="Padding orizzontale badge anno"
-              onCommit={(paddingX) => updateYearBadge({ paddingX })}
+              label="Tracking"
+              value={activeYearBadge.letterSpacing}
+              min={-0.1}
+              max={0.6}
+              step={0.02}
+              allowFloat
+              unitSuffix="em"
+              ariaLabel="Tracking badge anno"
+              onCommit={(letterSpacing) => updateYearBadge({ letterSpacing })}
             />
-            <NumericField
-              label="Padding Y"
-              value={activeYearBadge.paddingY}
-              min={0}
-              max={activeYearBadge.paddingUnit === 'pct' ? 30 : 200}
-              step={activeYearBadge.paddingUnit === 'pct' ? 0.2 : 1}
-              allowFloat={activeYearBadge.paddingUnit === 'pct'}
-              unitSuffix={activeYearBadge.paddingUnit === 'pct' ? '%' : 'px'}
-              ariaLabel="Padding verticale badge anno"
-              onCommit={(paddingY) => updateYearBadge({ paddingY })}
-            />
+            <label className="field">
+              <span className="field-label">
+                <span>Opacità testo</span>
+                <span>{Math.round(activeYearBadge.textOpacity * 100)}%</span>
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                aria-label="Opacità testo badge anno"
+                value={activeYearBadge.textOpacity}
+                onChange={(e) => updateYearBadge({ textOpacity: Number(e.target.value) })}
+              />
+            </label>
           </div>
-          <div className="row-2">
-            <NumericField
-              label="Offset X"
-              value={activeYearBadge.offsetX}
-              min={-20}
-              max={activeYearBadge.offsetUnit === 'pct' ? 50 : 400}
-              step={activeYearBadge.offsetUnit === 'pct' ? 0.5 : 1}
-              allowFloat={activeYearBadge.offsetUnit === 'pct'}
-              unitSuffix={activeYearBadge.offsetUnit === 'pct' ? '%' : 'px'}
-              ariaLabel="Offset X badge anno"
-              onCommit={(offsetX) => updateYearBadge({ offsetX })}
-            />
-            <NumericField
-              label="Offset Y"
-              value={activeYearBadge.offsetY}
-              min={-20}
-              max={activeYearBadge.offsetUnit === 'pct' ? 50 : 400}
-              step={activeYearBadge.offsetUnit === 'pct' ? 0.5 : 1}
-              allowFloat={activeYearBadge.offsetUnit === 'pct'}
-              unitSuffix={activeYearBadge.offsetUnit === 'pct' ? '%' : 'px'}
-              ariaLabel="Offset Y badge anno"
-              onCommit={(offsetY) => updateYearBadge({ offsetY })}
-            />
-          </div>
-          <NumericField
-            label="Raggio angoli"
-            value={activeYearBadge.borderRadius}
-            min={0}
-            max={activeYearBadge.borderRadiusUnit === 'pct' ? 50 : 200}
-            step={activeYearBadge.borderRadiusUnit === 'pct' ? 0.2 : 1}
-            allowFloat={activeYearBadge.borderRadiusUnit === 'pct'}
-            unitSuffix={activeYearBadge.borderRadiusUnit === 'pct' ? '%' : 'px'}
-            ariaLabel="Raggio angoli badge anno"
-            onCommit={(borderRadius) => updateYearBadge({ borderRadius })}
-          />
-        </>
-      )}
+
+          {activeYearBadge.position !== 'full-slot' && (
+            <>
+              <div className="row-2">
+                <NumericField
+                  label="Padding X"
+                  value={activeYearBadge.paddingX}
+                  min={0}
+                  max={activeYearBadge.paddingUnit === 'pct' ? 30 : 200}
+                  step={activeYearBadge.paddingUnit === 'pct' ? 0.2 : 1}
+                  allowFloat={activeYearBadge.paddingUnit === 'pct'}
+                  unitSuffix={activeYearBadge.paddingUnit === 'pct' ? '%' : 'px'}
+                  ariaLabel="Padding orizzontale badge anno"
+                  onCommit={(paddingX) => updateYearBadge({ paddingX })}
+                />
+                <NumericField
+                  label="Padding Y"
+                  value={activeYearBadge.paddingY}
+                  min={0}
+                  max={activeYearBadge.paddingUnit === 'pct' ? 30 : 200}
+                  step={activeYearBadge.paddingUnit === 'pct' ? 0.2 : 1}
+                  allowFloat={activeYearBadge.paddingUnit === 'pct'}
+                  unitSuffix={activeYearBadge.paddingUnit === 'pct' ? '%' : 'px'}
+                  ariaLabel="Padding verticale badge anno"
+                  onCommit={(paddingY) => updateYearBadge({ paddingY })}
+                />
+              </div>
+              <div className="row-2">
+                <NumericField
+                  label="Offset X"
+                  value={activeYearBadge.offsetX}
+                  min={-20}
+                  max={activeYearBadge.offsetUnit === 'pct' ? 50 : 400}
+                  step={activeYearBadge.offsetUnit === 'pct' ? 0.5 : 1}
+                  allowFloat={activeYearBadge.offsetUnit === 'pct'}
+                  unitSuffix={activeYearBadge.offsetUnit === 'pct' ? '%' : 'px'}
+                  ariaLabel="Offset X badge anno"
+                  onCommit={(offsetX) => updateYearBadge({ offsetX })}
+                />
+                <NumericField
+                  label="Offset Y"
+                  value={activeYearBadge.offsetY}
+                  min={-20}
+                  max={activeYearBadge.offsetUnit === 'pct' ? 50 : 400}
+                  step={activeYearBadge.offsetUnit === 'pct' ? 0.5 : 1}
+                  allowFloat={activeYearBadge.offsetUnit === 'pct'}
+                  unitSuffix={activeYearBadge.offsetUnit === 'pct' ? '%' : 'px'}
+                  ariaLabel="Offset Y badge anno"
+                  onCommit={(offsetY) => updateYearBadge({ offsetY })}
+                />
+              </div>
+              <NumericField
+                label="Raggio angoli"
+                value={activeYearBadge.borderRadius}
+                min={0}
+                max={activeYearBadge.borderRadiusUnit === 'pct' ? 50 : 200}
+                step={activeYearBadge.borderRadiusUnit === 'pct' ? 0.2 : 1}
+                allowFloat={activeYearBadge.borderRadiusUnit === 'pct'}
+                unitSuffix={activeYearBadge.borderRadiusUnit === 'pct' ? '%' : 'px'}
+                ariaLabel="Raggio angoli badge anno"
+                onCommit={(borderRadius) => updateYearBadge({ borderRadius })}
+              />
+            </>
+          )}
+        </div>
+      </details>
     </>
   )}
 </section>

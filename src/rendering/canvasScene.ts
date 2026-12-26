@@ -297,9 +297,11 @@ function drawCanvasCaption(
   ctx.font = `${italic}${weight} ${fontSizePx}px ${family}`;
 
   const padX =
-    mode === 'inside'
-      ? Math.max(8, Math.round(fontSizePx * 0.6))
-      : Math.max(6, Math.round(fontSizePx * 0.4));
+    cap.paddingX !== undefined
+      ? Math.max(0, cap.paddingX)
+      : mode === 'inside'
+        ? Math.max(8, Math.round(fontSizePx * 0.6))
+        : Math.max(6, Math.round(fontSizePx * 0.4));
   const maxTextW = Math.max(16, boxW - padX * 2);
   const lines = wrapCaptionLines(ctx, display, maxTextW, cap.maxLines);
   const lineH = Math.round(fontSizePx * 1.3);
@@ -313,19 +315,21 @@ function drawCanvasCaption(
         : Math.max(3, Math.round(paddingYPx * 0.55));
   const outerPad =
     mode === 'inside' ? paddingYPx : Math.max(3, Math.round(paddingYPx * 0.55));
+  const outsideGap = mode === 'outside' ? Math.max(0, Math.round(cap.outsideGap ?? 2)) : 0;
+  const outsideRadius = Math.max(0, cap.borderRadius ?? 6);
 
   const bandH =
     mode === 'inside'
       ? Math.min(boxH, textBlockH + outerPad + innerFadePad)
-      : Math.min(boxH, textBlockH + outerPad * 2);
+      : Math.min(Math.max(1, boxH - outsideGap), textBlockH + outerPad * 2);
   const bandY =
     mode === 'inside'
       ? cap.edge === 'top'
         ? boxY
         : boxY + boxH - bandH
       : cap.edge === 'top'
-        ? boxY + boxH - bandH - 2
-        : boxY + 2;
+        ? boxY + boxH - bandH - outsideGap
+        : boxY + outsideGap;
 
   if (cap.bgMode !== 'none' && cap.bgOpacity > 0) {
     if (cap.bgMode === 'solid') {
@@ -340,7 +344,17 @@ function drawCanvasCaption(
       ctx.fillStyle = grad;
     }
     if (mode === 'outside') {
-      roundedRectPath(ctx, boxX, bandY, boxW, bandH, 6, 6, 6, 6);
+      roundedRectPath(
+        ctx,
+        boxX,
+        bandY,
+        boxW,
+        bandH,
+        outsideRadius,
+        outsideRadius,
+        outsideRadius,
+        outsideRadius,
+      );
       ctx.fill();
     } else {
       ctx.fillRect(boxX, bandY, boxW, bandH);
@@ -401,6 +415,8 @@ function drawCanvasYearBadge(
 
   const maxLineW = Math.max(...formatted.lines.map((line) => ctx.measureText(line).width), 1);
   const textBlockH = formatted.lines.length * lineH;
+  const rotRad = (yb.rotation * Math.PI) / 180;
+  const isQuarterTurn = yb.rotation === 90 || yb.rotation === 270;
 
   if (align.fullSlot) {
     if (yb.bgOpacity > 0) {
@@ -409,8 +425,8 @@ function drawCanvasYearBadge(
     }
     ctx.fillStyle = hexToRgba(yb.color, yb.textOpacity);
     ctx.translate(sx + sw / 2, sy + sh / 2);
-    if (yb.rotation === 90) {
-      ctx.rotate(-Math.PI / 2);
+    if (yb.rotation !== 0) {
+      ctx.rotate(rotRad);
     }
     const startY = -((formatted.lines.length - 1) * lineH) / 2;
     formatted.lines.forEach((line, idx) => {
@@ -422,8 +438,8 @@ function drawCanvasYearBadge(
 
   const boxW = maxLineW + resolved.yearBadgePaddingXPx * 2;
   const boxH = textBlockH + resolved.yearBadgePaddingYPx * 2;
-  const visualW = yb.rotation === 90 ? boxH : boxW;
-  const visualH = yb.rotation === 90 ? boxW : boxH;
+  const visualW = isQuarterTurn ? boxH : boxW;
+  const visualH = isQuarterTurn ? boxW : boxH;
 
   const cx =
     align.horizontal === 'left'
@@ -439,8 +455,8 @@ function drawCanvasYearBadge(
         : sy + sh / 2;
 
   ctx.translate(cx, cy);
-  if (yb.rotation === 90) {
-    ctx.rotate(-Math.PI / 2);
+  if (yb.rotation !== 0) {
+    ctx.rotate(rotRad);
   }
 
   if (yb.bgOpacity > 0) {
@@ -554,12 +570,6 @@ export function drawSingleSlot(
   ctx.save();
   ctx.globalAlpha = resolved.opacity;
 
-  if (resolved.rotation !== 0) {
-    ctx.translate(geom.cx, geom.cy);
-    ctx.rotate((resolved.rotation * Math.PI) / 180);
-    ctx.translate(-geom.cx, -geom.cy);
-  }
-
   // Ombra esterna dello slot (prima del clip)
   ctx.save();
   if (applySlotShadow(ctx, resolved.shadow)) {
@@ -608,6 +618,15 @@ export function drawSingleSlot(
       const { px, py } = parseObjectPosition(resolved.objectPosition);
       const zoom = resolved.zoom || 1;
 
+      ctx.save();
+      if (resolved.rotation !== 0) {
+        const icx = innerX + innerW / 2;
+        const icy = innerY + innerH / 2;
+        ctx.translate(icx, icy);
+        ctx.rotate((resolved.rotation * Math.PI) / 180);
+        ctx.translate(-icx, -icy);
+      }
+
       if (resolved.objectFit === 'fill') {
         ctx.drawImage(image, innerX, innerY, innerW, innerH);
       } else if (resolved.objectFit === 'contain') {
@@ -625,6 +644,7 @@ export function drawSingleSlot(
         const dy = innerY + (innerH - dh) * py;
         ctx.drawImage(image, dx, dy, dw, dh);
       }
+      ctx.restore();
     }
   } else if (interactive) {
     drawPlaceholderSlot(ctx, item, innerX, innerY, innerW, innerH);

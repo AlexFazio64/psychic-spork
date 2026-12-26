@@ -541,7 +541,8 @@ export function CollageViewport({
             DOUBLE_TAP_SLOP_PX
         ) {
           lastTapRef.current = null;
-          openImagePickerForSlot(slotId);
+          e.preventDefault();
+          window.setTimeout(() => openImagePickerForSlot(slotId), 60);
         } else {
           lastTapRef.current = {
             time: now,

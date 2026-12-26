@@ -963,12 +963,7 @@ export function LeftSidebar({
                       }
                       onClick={() => dispatch({ type: 'SELECT_SLOT', slotId: slot.slotId })}
                     >
-                      <div className="slot-sprockets" aria-hidden="true">
-                        <span className="slot-sprocket-hole" />
-                        <span className="slot-sprocket-hole" />
-                        <span className="slot-sprocket-hole" />
-                        <span className="slot-sprocket-hole" />
-                      </div>
+                      <div className="slot-sprockets" aria-hidden="true" />
 
                       <div className="slot-card-body">
                         <div className="slot-grip-col">
@@ -983,6 +978,7 @@ export function LeftSidebar({
                             }
                             disabled={filterActive}
                             onClick={(e) => e.stopPropagation()}
+                            onContextMenu={(e) => e.preventDefault()}
                             onPointerDown={(e) => {
                               if (filterActive) return;
                               handleHandlePointerDown(e, slot.slotId, index);
@@ -1137,12 +1133,7 @@ export function LeftSidebar({
                       </div>
 
                       <div className="slot-optical-track" aria-hidden="true" />
-                      <div className="slot-sprockets" aria-hidden="true">
-                        <span className="slot-sprocket-hole" />
-                        <span className="slot-sprocket-hole" />
-                        <span className="slot-sprocket-hole" />
-                        <span className="slot-sprocket-hole" />
-                      </div>
+                      <div className="slot-sprockets" aria-hidden="true" />
                     </div>
                   );
                 })}
