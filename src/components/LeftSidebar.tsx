@@ -948,6 +948,7 @@ export function LeftSidebar({
                       data-reorder-item={filterActive ? undefined : 'true'}
                       className={[
                         'slot-item-row',
+                        'slot-card-35mm',
                         state.selectedSlotId === slot.slotId ? 'selected' : '',
                         isDragging ? 'is-dragging' : '',
                         showDropBefore ? 'drop-before' : '',

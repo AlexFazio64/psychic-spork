@@ -173,9 +173,9 @@ export function BackgroundSection({
                   />
                 </label>
               </div>
-              <details className="field" style={{ gap: 6 }}>
-                <summary className="field-label" style={{ cursor: 'pointer', listStyle: 'none' }}>
-                  Colore di riserva
+              <details className="field collapsible-field" style={{ gap: 6 }}>
+                <summary className="field-label collapsible-summary">
+                  <span>Colore di riserva</span>
                 </summary>
                 <div className="color-input-wrap" style={{ marginTop: 6 }}>
                   <input

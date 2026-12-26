@@ -560,7 +560,7 @@ export function TopBar({
                   }}
                 >
                   <FileJson size={16} />
-                  <span>Salva / Importa raccolta (.json)</span>
+                  <span>Importa / Esporta raccolta</span>
                 </button>
 
                 <button

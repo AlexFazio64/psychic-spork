@@ -51,6 +51,11 @@
   border-right: 1px solid var(--border-subtle);
 }
 
+.brand.mobile-brand-center {
+  padding-right: 0;
+  border-right: none;
+}
+
 .brand-mark {
   display: grid;
   place-items: center;
@@ -433,6 +438,47 @@
   color: var(--text-secondary);
   line-height: 1.4;
   margin: 0;
+}
+
+.collapsible-summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xs);
+  background: var(--bg-surface);
+  cursor: pointer;
+  list-style: none;
+  transition: border-color 120ms ease, color 120ms ease;
+}
+
+.collapsible-summary::-webkit-details-marker {
+  display: none;
+}
+
+.collapsible-summary:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.collapsible-summary::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  margin-right: 2px;
+  margin-bottom: 2px;
+  transition: transform 140ms ease;
+}
+
+.collapsible-field[open] > .collapsible-summary::after {
+  transform: rotate(-135deg);
+  margin-bottom: -2px;
 }
 
 .no-spinners::-webkit-outer-spin-button,
@@ -2497,7 +2543,8 @@ html.is-reordering-slots * {
 
 .brand-word-serif {
   font-family: var(--font-display-serif);
-  font-size: 20px;
+  font-style: italic;
+  font-size: 21px;
   font-weight: 400;
   letter-spacing: -0.01em;
   color: var(--text-primary);
@@ -2505,7 +2552,7 @@ html.is-reordering-slots * {
 
 .brand-word-sans {
   font-family: var(--font-display-sans);
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 700;
   letter-spacing: -0.03em;
   color: var(--accent);
@@ -2552,6 +2599,10 @@ html.is-reordering-slots * {
   cursor: pointer;
   transition: color 120ms ease, border-color 120ms ease;
   white-space: nowrap;
+}
+
+.panel-tab svg {
+  flex-shrink: 0;
 }
 
 .panel-tab:hover {
