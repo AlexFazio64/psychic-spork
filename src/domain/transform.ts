@@ -49,13 +49,9 @@ export const CANVAS_TRANSFORM_PRESETS: ReadonlyArray<{
     label: 'In prospettiva',
     transform: {
       preset: 'isometric',
-      rotateX: 0,
-      rotateY: 0,
-      rotateZ: 0,
-      axisX: 0.6,
-      axisY: 0.6,
-      axisZ: 0.6,
-      angle: -55,
+      rotateX: 35,
+      rotateY: -24,
+      rotateZ: -28,
     },
   },
   {

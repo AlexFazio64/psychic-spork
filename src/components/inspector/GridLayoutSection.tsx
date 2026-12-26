@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Info, Rotate3D } from 'lucide-react';
 import { CANVAS_PRESETS, type GridMetrics } from '../../domain/layout.ts';
 import { convertUnitValue } from '../../domain/styles.ts';
@@ -44,6 +45,7 @@ export function GridLayoutSection({
   itemCount,
   dispatch,
 }: GridLayoutSectionProps) {
+  const [showTransformInfo, setShowTransformInfo] = useState(false);
   const showLastRowAlign = metrics.rows > 1 && metrics.emptySlots > 0;
   const showAspectRatioControl =
     grid.sizingMode === 'fixed-slot' ||
@@ -473,14 +475,25 @@ export function GridLayoutSection({
             <Rotate3D size={14} />
             <span>Prospettiva</span>
           </h3>
-          <span
-            title="Trascina sul gizmo per inclinare o ruotare a scatti di 5°"
+          <button
+            type="button"
+            className="icon-btn"
+            style={{ width: 24, height: 24 }}
+            title="Trascina l'anello o le barre laterali per inclinare o ruotare a scatti di 5°"
             aria-label="Informazioni prospettiva"
-            style={{ display: 'inline-flex', color: 'var(--text-secondary)', cursor: 'help' }}
+            aria-expanded={showTransformInfo}
+            onClick={() => setShowTransformInfo((v) => !v)}
           >
             <Info size={13} />
-          </span>
+          </button>
         </div>
+
+        {showTransformInfo && (
+          <p className="field-hint">
+            Trascina l&apos;anello o le barre laterali per ruotare e inclinare a scatti di 5°.
+            Doppio clic per azzerare un asse.
+          </p>
+        )}
 
         <div className="filter-chips" role="group" aria-label="Modelli prospettiva">
           {CANVAS_TRANSFORM_PRESETS.filter((p) => p.id !== 'rotate-tilt').map((p) => {
