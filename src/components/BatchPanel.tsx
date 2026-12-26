@@ -5,6 +5,7 @@ import {
   ExternalLink,
   Image as ImageIcon,
   ListPlus,
+  Pencil,
   Search,
   SkipForward,
   Upload,
@@ -109,7 +110,7 @@ export function BatchPanel({ onOpenSettings }: BatchPanelProps) {
     if (!activeRowId && parsed[0]) {
       setActiveRowId(parsed[0].id);
     }
-    notify(`Aggiunte ${parsed.length} righe alla coda batch.`, 'ok');
+    notify(`Aggiunte ${parsed.length} righe alla coda di ricerca.`, 'ok');
   };
 
   const advanceAfterAction = (rowId: string, nextStatus: BatchRowStatus) => {
@@ -124,16 +125,6 @@ export function BatchPanel({ onOpenSettings }: BatchPanelProps) {
     const existingSlot = activeRow.linkedSlotId
       ? state.project.items.find((i) => i.slotId === activeRow.linkedSlotId)
       : null;
-
-    const isDuplicateOfOtherSlot = state.project.items.some(
-      (i) => i.tmdb?.id === candidate.id && i.slotId !== existingSlot?.slotId,
-    );
-    if (isDuplicateOfOtherSlot) {
-      const proceed = window.confirm(
-        `"${candidate.title}" è già nella lista. Vuoi aggiungerlo comunque come duplicato?`,
-      );
-      if (!proceed) return;
-    }
 
     const posterUrl = candidate.posterPath
       ? buildTmdbImageUrl(candidate.posterPath, 'original')
@@ -235,11 +226,11 @@ export function BatchPanel({ onOpenSettings }: BatchPanelProps) {
   };
 
   const statusPill = (status: BatchRowStatus) => {
-    if (status === 'confirmed') return <span className="pill ok">OK</span>;
+    if (status === 'confirmed') return <span className="pill ok">Aggiunto</span>;
     if (status === 'skipped') return <span className="pill warn">Saltato</span>;
-    if (status === 'not_found') return <span className="pill danger">0 risultati</span>;
+    if (status === 'not_found') return <span className="pill danger">Errore</span>;
     if (status === 'manual') return <span className="pill info">Manuale</span>;
-    return <span className="pill neutral">Da scegliere</span>;
+    return <span className="pill neutral">In coda</span>;
   };
 
   return (
@@ -252,29 +243,29 @@ export function BatchPanel({ onOpenSettings }: BatchPanelProps) {
           <textarea
             id="batch-textarea"
             className="textarea"
-            placeholder={'In the Mood for Love (2000)\nPulp Fiction 1994\nParasite\n2001: A Space Odyssey'}
+            rows={5}
+            style={{ minHeight: 112 }}
+            placeholder={'Pulp Fiction\nTre Manifesti a Ebbing Missouri\nHellboy (2004)\nParasite'}
             value={pasteText}
             onChange={(e) => setPasteText(e.target.value)}
           />
         </div>
-        <div className="inline-row" style={{ justifyContent: 'space-between' }}>
+        <div className="inline-row" style={{ justifyContent: 'space-between', gap: 6 }}>
           <button
             className="btn btn-primary btn-sm"
             onClick={handleEnqueue}
             disabled={!pasteText.trim()}
           >
             <ListPlus size={13} />
-            <span>Aggiungi in coda</span>
+            <span>Aggiungi alla coda di ricerca</span>
           </button>
           {rows.length > 0 && (
             <button
               className="btn btn-ghost btn-sm"
               onClick={() => {
-                if (window.confirm('Svuotare la coda batch? (Gli slot già confermati resteranno in griglia.)')) {
-                  dispatch({ type: 'CLEAR_BATCH_QUEUE' });
-                  setActiveRowId(null);
-                  setCandidates([]);
-                }
+                dispatch({ type: 'CLEAR_BATCH_QUEUE' });
+                setActiveRowId(null);
+                setCandidates([]);
               }}
             >
               Pulisci coda
@@ -288,7 +279,7 @@ export function BatchPanel({ onOpenSettings }: BatchPanelProps) {
           <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
           <div>
             Per la ricerca automatica su TMDB configura la tua chiave API. Puoi comunque risolvere
-            ogni riga manualmente da file locale o URL.
+            ogni riga manualmente dal dispositivo o da link.
             <div className="inline-row" style={{ flexWrap: 'wrap', marginTop: 6 }}>
               <button className="btn btn-sm" onClick={onOpenSettings}>
                 Apri Impostazioni
@@ -309,7 +300,7 @@ export function BatchPanel({ onOpenSettings }: BatchPanelProps) {
 
       {rows.length > 0 && (
         <section className="section">
-          <div className="filter-chips">
+          <div className="batch-filter-chips" role="group" aria-label="Filtra coda di ricerca">
             <button
               className={`chip-btn ${filter === 'all' ? 'active' : ''}`}
               onClick={() => setFilter('all')}
@@ -320,7 +311,7 @@ export function BatchPanel({ onOpenSettings }: BatchPanelProps) {
               className={`chip-btn ${filter === 'pending' ? 'active' : ''}`}
               onClick={() => setFilter('pending')}
             >
-              Da scegliere ({counts.pending})
+              In coda ({counts.pending})
             </button>
             <button
               className={`chip-btn ${filter === 'skipped' ? 'active' : ''}`}
@@ -332,13 +323,7 @@ export function BatchPanel({ onOpenSettings }: BatchPanelProps) {
               className={`chip-btn ${filter === 'not_found' ? 'active' : ''}`}
               onClick={() => setFilter('not_found')}
             >
-              Non trovati ({counts.notFound})
-            </button>
-            <button
-              className={`chip-btn ${filter === 'confirmed' ? 'active' : ''}`}
-              onClick={() => setFilter('confirmed')}
-            >
-              OK ({counts.confirmed + counts.manual})
+              Errori ({counts.notFound})
             </button>
           </div>
 
@@ -361,7 +346,7 @@ export function BatchPanel({ onOpenSettings }: BatchPanelProps) {
               checked={createSkippedPlaceholder}
               onChange={(e) => setCreateSkippedPlaceholder(e.target.checked)}
             />
-            <span>Crea uno slot placeholder in griglia quando skippo</span>
+            <span>Crea una locandina vuota quando salti</span>
           </label>
         </section>
       )}
@@ -370,9 +355,8 @@ export function BatchPanel({ onOpenSettings }: BatchPanelProps) {
         <div className="notice ok">
           <Check size={15} style={{ flexShrink: 0, marginTop: 1 }} />
           <span>
-            Coda batch completata: {counts.confirmed + counts.manual} su {counts.total} film
-            aggiunti
-            {counts.notFound > 0 ? ` (${counts.notFound} non trovati da verificare)` : ''}.
+            Coda completata: {counts.confirmed + counts.manual} su {counts.total} film aggiunti
+            {counts.notFound > 0 ? ` (${counts.notFound} con errori da verificare)` : ''}.
           </span>
         </div>
       )}
@@ -380,13 +364,13 @@ export function BatchPanel({ onOpenSettings }: BatchPanelProps) {
       {activeRow && (
         <section className="section">
           <div className="section-title">
-            <span>Scelta puntuale</span>
+            <span>Titoli trovati</span>
             {statusPill(activeRow.status)}
           </div>
 
-          <div className="field">
+          <div className="batch-query-wrap">
             <input
-              className="input"
+              className="input batch-query-input"
               aria-label="Modifica query riga attiva"
               value={activeRow.rawQuery}
               onChange={(e) =>
@@ -397,20 +381,21 @@ export function BatchPanel({ onOpenSettings }: BatchPanelProps) {
                 })
               }
             />
+            <Pencil size={13} className="batch-query-icon" aria-hidden="true" />
           </div>
 
-          <div className="inline-row" style={{ flexWrap: 'wrap' }}>
+          <div className="batch-actions-row">
             <button className="btn btn-sm" onClick={handleSkipRow}>
               <SkipForward size={13} />
-              <span>Skippa per dopo</span>
+              <span>Salta</span>
             </button>
             <button className="btn btn-sm" onClick={() => handleManualResolve('local')}>
               <Upload size={13} />
-              <span>File locale</span>
+              <span>Carica</span>
             </button>
             <button className="btn btn-sm" onClick={() => handleManualResolve('remote')}>
               <ImageIcon size={13} />
-              <span>URL</span>
+              <span>Link</span>
             </button>
           </div>
 
@@ -427,6 +412,10 @@ export function BatchPanel({ onOpenSettings }: BatchPanelProps) {
           <div className="result-list">
             {candidates.map((cand) => {
               const isDup = existingTmdbIds.has(cand.id);
+              const langAndOrig =
+                cand.originalTitle && cand.originalTitle !== cand.title
+                  ? `${cand.originalLanguage.toUpperCase()} / ${cand.originalTitle}`
+                  : cand.originalLanguage.toUpperCase();
               return (
                 <div key={cand.id} className="result-card">
                   <div className="result-thumb">
@@ -441,23 +430,26 @@ export function BatchPanel({ onOpenSettings }: BatchPanelProps) {
                       <ImageIcon size={20} />
                     )}
                   </div>
-                  <div className="result-meta">
+                  <div className="result-meta batch-result-meta">
                     <div className="result-title" title={cand.title}>
-                      {cand.title} {cand.releaseYear ? `(${cand.releaseYear})` : ''}
+                      {cand.title}
                     </div>
-                    <div className="result-subtitle" title={cand.originalTitle}>
-                      {cand.originalTitle !== cand.title ? `${cand.originalTitle} · ` : ''}
-                      {cand.originalLanguage.toUpperCase()}
+                    {cand.releaseYear && (
+                      <div className="result-subtitle">{cand.releaseYear}</div>
+                    )}
+                    <div className="result-subtitle" title={langAndOrig}>
+                      {langAndOrig}
                     </div>
-                    <div className="result-actions">
+                    <div className="result-actions batch-result-actions">
+                      {isDup && <span className="pill warn">Aggiunto</span>}
                       <button
                         className="btn btn-primary btn-sm"
+                        style={{ marginLeft: 'auto' }}
                         onClick={() => handleConfirmCandidate(cand)}
                       >
                         <Check size={12} />
                         <span>Conferma</span>
                       </button>
-                      {isDup && <span className="pill warn">Già in lista</span>}
                     </div>
                   </div>
                 </div>

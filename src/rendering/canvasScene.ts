@@ -1,4 +1,5 @@
-import type { GridMetrics } from '../domain/layout.ts';
+import { computeLastRowOffsetPx, type GridMetrics } from '../domain/layout.ts';
+import { getEmptyPosterVariant } from '../storage/emptyPosterIcons.ts';
 import {
   borderColorToCss,
   captionFontFamilyToCss,
@@ -296,9 +297,11 @@ function drawCanvasCaption(
   ctx.font = `${italic}${weight} ${fontSizePx}px ${family}`;
 
   const padX =
-    mode === 'inside'
-      ? Math.max(8, Math.round(fontSizePx * 0.6))
-      : Math.max(6, Math.round(fontSizePx * 0.4));
+    cap.paddingX !== undefined
+      ? Math.max(0, cap.paddingX)
+      : mode === 'inside'
+        ? Math.max(8, Math.round(fontSizePx * 0.6))
+        : Math.max(6, Math.round(fontSizePx * 0.4));
   const maxTextW = Math.max(16, boxW - padX * 2);
   const lines = wrapCaptionLines(ctx, display, maxTextW, cap.maxLines);
   const lineH = Math.round(fontSizePx * 1.3);
@@ -312,19 +315,21 @@ function drawCanvasCaption(
         : Math.max(3, Math.round(paddingYPx * 0.55));
   const outerPad =
     mode === 'inside' ? paddingYPx : Math.max(3, Math.round(paddingYPx * 0.55));
+  const outsideGap = mode === 'outside' ? Math.max(0, Math.round(cap.outsideGap ?? 2)) : 0;
+  const outsideRadius = Math.max(0, cap.borderRadius ?? 6);
 
   const bandH =
     mode === 'inside'
       ? Math.min(boxH, textBlockH + outerPad + innerFadePad)
-      : Math.min(boxH, textBlockH + outerPad * 2);
+      : Math.min(Math.max(1, boxH - outsideGap), textBlockH + outerPad * 2);
   const bandY =
     mode === 'inside'
       ? cap.edge === 'top'
         ? boxY
         : boxY + boxH - bandH
       : cap.edge === 'top'
-        ? boxY + boxH - bandH - 2
-        : boxY + 2;
+        ? boxY + boxH - bandH - outsideGap
+        : boxY + outsideGap;
 
   if (cap.bgMode !== 'none' && cap.bgOpacity > 0) {
     if (cap.bgMode === 'solid') {
@@ -339,7 +344,17 @@ function drawCanvasCaption(
       ctx.fillStyle = grad;
     }
     if (mode === 'outside') {
-      roundedRectPath(ctx, boxX, bandY, boxW, bandH, 6, 6, 6, 6);
+      roundedRectPath(
+        ctx,
+        boxX,
+        bandY,
+        boxW,
+        bandH,
+        outsideRadius,
+        outsideRadius,
+        outsideRadius,
+        outsideRadius,
+      );
       ctx.fill();
     } else {
       ctx.fillRect(boxX, bandY, boxW, bandH);
@@ -400,6 +415,8 @@ function drawCanvasYearBadge(
 
   const maxLineW = Math.max(...formatted.lines.map((line) => ctx.measureText(line).width), 1);
   const textBlockH = formatted.lines.length * lineH;
+  const rotRad = (yb.rotation * Math.PI) / 180;
+  const isQuarterTurn = yb.rotation === 90 || yb.rotation === 270;
 
   if (align.fullSlot) {
     if (yb.bgOpacity > 0) {
@@ -408,8 +425,8 @@ function drawCanvasYearBadge(
     }
     ctx.fillStyle = hexToRgba(yb.color, yb.textOpacity);
     ctx.translate(sx + sw / 2, sy + sh / 2);
-    if (yb.rotation === 90) {
-      ctx.rotate(-Math.PI / 2);
+    if (yb.rotation !== 0) {
+      ctx.rotate(rotRad);
     }
     const startY = -((formatted.lines.length - 1) * lineH) / 2;
     formatted.lines.forEach((line, idx) => {
@@ -421,8 +438,8 @@ function drawCanvasYearBadge(
 
   const boxW = maxLineW + resolved.yearBadgePaddingXPx * 2;
   const boxH = textBlockH + resolved.yearBadgePaddingYPx * 2;
-  const visualW = yb.rotation === 90 ? boxH : boxW;
-  const visualH = yb.rotation === 90 ? boxW : boxH;
+  const visualW = isQuarterTurn ? boxH : boxW;
+  const visualH = isQuarterTurn ? boxW : boxH;
 
   const cx =
     align.horizontal === 'left'
@@ -438,8 +455,8 @@ function drawCanvasYearBadge(
         : sy + sh / 2;
 
   ctx.translate(cx, cy);
-  if (yb.rotation === 90) {
-    ctx.rotate(-Math.PI / 2);
+  if (yb.rotation !== 0) {
+    ctx.rotate(rotRad);
   }
 
   if (yb.bgOpacity > 0) {
@@ -467,7 +484,7 @@ function drawPlaceholderSlot(
 ): void {
   const iconSize = Math.max(22, Math.min(48, sw * 0.14));
   const fontSize = Math.max(12, Math.min(22, sw * 0.05));
-  const label = item.rawQuery || (item.status === 'skipped' ? 'Saltato' : 'Slot vuoto');
+  const label = item.rawQuery || (item.status === 'skipped' ? 'Saltato' : 'Vuota');
   const cx = sx + sw / 2;
   const cy = sy + sh / 2;
 
@@ -486,42 +503,29 @@ function drawPlaceholderSlot(
   const totalH = iconSize + (lines.length > 0 ? gap + textBlockH : 0);
   const topY = cy - totalH / 2;
 
-  // Film frame icon (matches Lucide Film icon in DOM placeholder)
+  // Single-path evenodd icon (zero overlapping strokes/opacity doubling, matches EmptyPosterIcon)
+  const variant = getEmptyPosterVariant(item.slotId);
   const iw = iconSize;
-  const ih = iconSize * 0.9;
+  const ih = iconSize;
   const ix = cx - iw / 2;
   const iy = topY;
-  const r = Math.max(2, iw * 0.12);
-  const strokeW = Math.max(1.4, iw * 0.065);
 
-  ctx.strokeStyle = 'rgba(242, 238, 230, 0.42)';
-  ctx.lineWidth = strokeW;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-
-  roundedRectPath(ctx, ix, iy, iw, ih, r, r, r, r);
-  ctx.stroke();
-
-  // Vertical side rails
-  const railInset = iw * 0.22;
-  ctx.beginPath();
-  ctx.moveTo(ix + railInset, iy);
-  ctx.lineTo(ix + railInset, iy + ih);
-  ctx.moveTo(ix + iw - railInset, iy);
-  ctx.lineTo(ix + iw - railInset, iy + ih);
-  // Center divider
-  ctx.moveTo(ix, iy + ih * 0.5);
-  ctx.lineTo(ix + iw, iy + ih * 0.5);
-  // Sprocket horizontal ticks
-  ctx.moveTo(ix, iy + ih * 0.25);
-  ctx.lineTo(ix + railInset, iy + ih * 0.25);
-  ctx.moveTo(ix, iy + ih * 0.75);
-  ctx.lineTo(ix + railInset, iy + ih * 0.75);
-  ctx.moveTo(ix + iw - railInset, iy + ih * 0.25);
-  ctx.lineTo(ix + iw, iy + ih * 0.25);
-  ctx.moveTo(ix + iw - railInset, iy + ih * 0.75);
-  ctx.lineTo(ix + iw, iy + ih * 0.75);
-  ctx.stroke();
+  ctx.fillStyle = 'rgba(242, 238, 230, 0.46)';
+  if (typeof Path2D === 'function') {
+    const d =
+      variant === 'clapperboard'
+        ? 'M4 10h16v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-9Zm1-6.5L18.4 1.3a1 1 0 0 1 1.15.82l.45 2.7L3.9 7.6l-.4-2.4a1.5 1.5 0 0 1 1.25-1.7l.25-.0ZM7.3 4.3l2.2 2.4 2.1-.35-2.2-2.4-2.1.35Zm5.5-.9 2.2 2.4 2.1-.35-2.2-2.4-2.1.35Z'
+        : 'M4 3h16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm1 3v2h2V6H5Zm12 0v2h2V6h-2Zm-8 0v12h6V6H9Zm-4 5v2h2v-2H5Zm12 0v2h2v-2h-2ZM5 16v2h2v-2H5Zm12 0v2h2v-2h-2Z';
+    ctx.save();
+    ctx.translate(ix, iy);
+    ctx.scale(iw / 24, ih / 24);
+    const p = new Path2D(d);
+    ctx.fill(p, 'evenodd');
+    ctx.restore();
+  } else {
+    roundedRectPath(ctx, ix + iw * 0.12, iy + ih * 0.12, iw * 0.76, ih * 0.76, 3, 3, 3, 3);
+    ctx.fill();
+  }
 
   if (lines.length > 0) {
     ctx.fillStyle = 'rgba(242, 238, 230, 0.55)';
@@ -565,12 +569,6 @@ export function drawSingleSlot(
 
   ctx.save();
   ctx.globalAlpha = resolved.opacity;
-
-  if (resolved.rotation !== 0) {
-    ctx.translate(geom.cx, geom.cy);
-    ctx.rotate((resolved.rotation * Math.PI) / 180);
-    ctx.translate(-geom.cx, -geom.cy);
-  }
 
   // Ombra esterna dello slot (prima del clip)
   ctx.save();
@@ -620,6 +618,15 @@ export function drawSingleSlot(
       const { px, py } = parseObjectPosition(resolved.objectPosition);
       const zoom = resolved.zoom || 1;
 
+      ctx.save();
+      if (resolved.rotation !== 0) {
+        const icx = innerX + innerW / 2;
+        const icy = innerY + innerH / 2;
+        ctx.translate(icx, icy);
+        ctx.rotate((resolved.rotation * Math.PI) / 180);
+        ctx.translate(-icx, -icy);
+      }
+
       if (resolved.objectFit === 'fill') {
         ctx.drawImage(image, innerX, innerY, innerW, innerH);
       } else if (resolved.objectFit === 'contain') {
@@ -637,6 +644,7 @@ export function drawSingleSlot(
         const dy = innerY + (innerH - dh) * py;
         ctx.drawImage(image, dx, dy, dw, dh);
       }
+      ctx.restore();
     }
   } else if (interactive) {
     drawPlaceholderSlot(ctx, item, innerX, innerY, innerW, innerH);
@@ -790,18 +798,23 @@ export function drawEmptyGridCells(
   ctx.lineWidth = 1;
   ctx.setLineDash([4, 4]);
 
-  for (let i = visibleCount; i < metrics.totalSlots; i++) {
-    const col = i % metrics.cols;
-    const row = Math.floor(i / metrics.cols);
-    const sx = padL + col * (metrics.slotWidth + metrics.gapXPx);
-    const sy = padT + row * (metrics.rowHeight + metrics.gapYPx) + metrics.extraTop;
+  const shiftUnit = metrics.slotWidth + metrics.gapXPx;
+  const align = project.grid.lastRowAlign ?? 'start';
+  const { lastRowStartIndex, offsetPx: lastRowOffsetPx } = computeLastRowOffsetPx(
+    visibleCount,
+    metrics.cols,
+    metrics.slotWidth,
+    metrics.gapXPx,
+    align,
+  );
+  const drawGuide = (sx: number, sy: number) => {
     const aabb: CanvasBounds = {
       minX: sx,
       minY: sy,
       maxX: sx + metrics.slotWidth,
       maxY: sy + metrics.slotHeight,
     };
-    if (visibleBounds && !intersectsBounds(aabb, visibleBounds)) continue;
+    if (visibleBounds && !intersectsBounds(aabb, visibleBounds)) return;
     roundedRectPath(
       ctx,
       sx,
@@ -815,6 +828,47 @@ export function drawEmptyGridCells(
     );
     ctx.fill();
     ctx.stroke();
+  };
+
+  if (align !== 'start' && lastRowOffsetPx > 0 && lastRowStartIndex < visibleCount) {
+    const lastRow = Math.floor(lastRowStartIndex / metrics.cols);
+    const remainder = visibleCount - lastRowStartIndex;
+    const missing = metrics.cols - remainder;
+    const sy = padT + lastRow * (metrics.rowHeight + metrics.gapYPx) + metrics.extraTop;
+    const firstItemX = padL + lastRowOffsetPx;
+    const lastItemX = padL + (remainder - 1) * shiftUnit + lastRowOffsetPx;
+
+    if (align === 'end') {
+      for (let k = 0; k < missing; k++) {
+        drawGuide(padL + k * shiftUnit, sy);
+      }
+    } else {
+      const leftCount = Math.floor(missing / 2);
+      const rightCount = missing - leftCount;
+      for (let k = 1; k <= leftCount; k++) {
+        drawGuide(firstItemX - k * shiftUnit, sy);
+      }
+      for (let k = 1; k <= rightCount; k++) {
+        drawGuide(lastItemX + k * shiftUnit, sy);
+      }
+    }
+
+    const nextRowStart = (lastRow + 1) * metrics.cols;
+    for (let i = nextRowStart; i < metrics.totalSlots; i++) {
+      const col = i % metrics.cols;
+      const row = Math.floor(i / metrics.cols);
+      const sx = padL + col * shiftUnit;
+      const rowY = padT + row * (metrics.rowHeight + metrics.gapYPx) + metrics.extraTop;
+      drawGuide(sx, rowY);
+    }
+  } else {
+    for (let i = visibleCount; i < metrics.totalSlots; i++) {
+      const col = i % metrics.cols;
+      const row = Math.floor(i / metrics.cols);
+      const sx = padL + col * shiftUnit;
+      const sy = padT + row * (metrics.rowHeight + metrics.gapYPx) + metrics.extraTop;
+      drawGuide(sx, sy);
+    }
   }
 
   ctx.setLineDash([]);
@@ -854,7 +908,7 @@ export function drawSlotHighlight(
       r.bottomRight + off,
       r.bottomLeft + off,
     );
-    ctx.strokeStyle = 'rgba(224, 163, 59, 0.72)';
+    ctx.strokeStyle = 'rgba(220, 104, 75, 0.78)';
     ctx.lineWidth = 2 * inv;
     ctx.stroke();
     ctx.restore();
@@ -893,7 +947,7 @@ export function drawSlotHighlight(
   ctx.lineWidth = 6 * inv;
   ctx.stroke();
 
-  ctx.strokeStyle = '#e0a33b';
+  ctx.strokeStyle = '#dc684b';
   ctx.lineWidth = 3 * inv;
   ctx.stroke();
   ctx.restore();

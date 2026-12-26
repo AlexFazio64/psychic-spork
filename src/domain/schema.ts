@@ -124,6 +124,9 @@ const CAPTION_KEYS = [
   'paddingY',
   'paddingYUnit',
   'maxLines',
+  'outsideGap',
+  'paddingX',
+  'borderRadius',
 ] as const;
 
 function migrateCaptionInput(input: unknown, partial: boolean): unknown {
@@ -203,6 +206,9 @@ const baseCaptionStyleSchema = z.object({
   paddingY: z.number().finite().min(0).max(120),
   paddingYUnit: sizeUnitSchema,
   maxLines: z.union([z.literal(1), z.literal(2)]),
+  outsideGap: z.number().finite().min(0).max(80).optional(),
+  paddingX: z.number().finite().min(0).max(120).optional(),
+  borderRadius: z.number().finite().min(0).max(60).optional(),
 });
 
 const captionStyleSchema = z.preprocess(
@@ -279,7 +285,7 @@ const gridConfigSchema = z.preprocess(migrateGridInput, baseGridConfigSchema);
 const yearBadgeSchema = z.object({
   enabled: z.boolean(),
   format: z.enum(['YYYY', 'YY_SPLIT', 'YY']),
-  rotation: z.union([z.literal(0), z.literal(90)]),
+  rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]),
   parentheses: z.boolean(),
   position: z.enum([
     'top-left',

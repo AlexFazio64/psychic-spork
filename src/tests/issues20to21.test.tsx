@@ -37,12 +37,12 @@ describe('YearBadge formatting & alignment (#21)', () => {
       fullText: '(19\n95)',
     });
     expect(formatYearBadgeText(1995, 'YY', false)).toEqual({
-      lines: ['95'],
-      fullText: '95',
+      lines: ['’95'],
+      fullText: '’95',
     });
     expect(formatYearBadgeText(1995, 'YY', true)).toEqual({
-      lines: ['(95)'],
-      fullText: '(95)',
+      lines: ['(’95)'],
+      fullText: '(’95)',
     });
     expect(formatYearBadgeText(null, 'YYYY', false)).toBeNull();
   });
@@ -80,5 +80,31 @@ describe('YearBadge formatting & alignment (#21)', () => {
       expect(parsed.project.globalStyle.yearBadge.enabled).toBe(false);
       expect(parsed.project.globalStyle.yearBadge.format).toBe('YYYY');
     }
+  });
+
+  it('accepts 0/90/180/270 yearBadge rotation and optional caption container fields', () => {
+    for (const rotation of [0, 90, 180, 270] as const) {
+      const project = createDefaultProject(`Rot-${rotation}`);
+      project.globalStyle.yearBadge.rotation = rotation;
+      project.globalStyle.caption.outsideGap = 6;
+      project.globalStyle.caption.paddingX = 10;
+      project.globalStyle.caption.borderRadius = 8;
+      const parsed = parseProjectJson(JSON.parse(JSON.stringify(project)));
+      expect(parsed.ok).toBe(true);
+      if (parsed.ok) {
+        expect(parsed.project.globalStyle.yearBadge.rotation).toBe(rotation);
+        expect(parsed.project.globalStyle.caption.outsideGap).toBe(6);
+        expect(parsed.project.globalStyle.caption.paddingX).toBe(10);
+        expect(parsed.project.globalStyle.caption.borderRadius).toBe(8);
+      }
+    }
+
+    const withoutOptional = createDefaultProject('NoOptCaption');
+    const raw = JSON.parse(JSON.stringify(withoutOptional));
+    delete raw.globalStyle.caption.outsideGap;
+    delete raw.globalStyle.caption.paddingX;
+    delete raw.globalStyle.caption.borderRadius;
+    const parsed = parseProjectJson(raw);
+    expect(parsed.ok).toBe(true);
   });
 });

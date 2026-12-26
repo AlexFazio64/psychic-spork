@@ -3,8 +3,7 @@ import {
   AlertCircle,
   ArrowDown,
   ArrowUp,
-  ArrowUpDown,
-  Copy,
+  CopyPlus,
   ExternalLink,
   GripVertical,
   Image as ImageIcon,
@@ -13,12 +12,13 @@ import {
   ListChecks,
   Plus,
   RotateCcw,
+  Scissors,
   Search,
   Shuffle,
   SlidersHorizontal,
-  Trash2,
   Undo2,
   Upload,
+  X,
 } from 'lucide-react';
 import { TMDB_API_SETTINGS_URL, buildTmdbImageUrl, getMovieRuntime, searchMovies } from '../api/tmdb.ts';
 import { getBatchCounts } from '../domain/batch.ts';
@@ -44,12 +44,70 @@ import {
   type DominantColorAlgorithm,
   type TmdbSearchCandidate,
 } from '../domain/types.ts';
+import {
+  getEmptyPosterVariant,
+  onEmptyPosterVariantChange,
+} from '../storage/emptyPosterIcons.ts';
 import { useStudio } from '../state/studioContext.tsx';
 import { BatchPanel } from './BatchPanel.tsx';
+import { EmptyPosterIcon } from './EmptyPosterIcon.tsx';
 import { SafeThumbImage } from './SafeThumbImage.tsx';
 import { TmdbAttribution } from './TmdbAttribution.tsx';
 
 export type SidebarTab = 'search' | 'batch' | 'list';
+
+interface SlotPositionInputProps {
+  index: number;
+  total: number;
+  title: string;
+  disabled: boolean;
+  onCommit: (toIndex: number) => void;
+}
+
+function SlotPositionInput({ index, total, title, disabled, onCommit }: SlotPositionInputProps) {
+  const [draft, setDraft] = useState(String(index + 1));
+
+  useEffect(() => {
+    setDraft(String(index + 1));
+  }, [index]);
+
+  const commit = () => {
+    const parsed = Number.parseInt(draft, 10);
+    if (!Number.isFinite(parsed)) {
+      setDraft(String(index + 1));
+      return;
+    }
+    const clamped = Math.max(1, Math.min(total, parsed));
+    setDraft(String(clamped));
+    if (clamped - 1 !== index) {
+      onCommit(clamped - 1);
+    }
+  };
+
+  return (
+    <input
+      type="number"
+      className="no-spinners slot-pos-input"
+      min={1}
+      max={total}
+      value={draft}
+      disabled={disabled}
+      title={disabled ? 'Disattiva i filtri per spostare' : 'Posizione nella lista (Invio per spostare)'}
+      aria-label={`Posizione di ${title}`}
+      onClick={(e) => e.stopPropagation()}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.currentTarget.blur();
+        } else if (e.key === 'Escape') {
+          setDraft(String(index + 1));
+          e.currentTarget.blur();
+        }
+      }}
+    />
+  );
+}
 
 interface LeftSidebarProps {
   tab: SidebarTab;
@@ -97,6 +155,9 @@ export function LeftSidebar({
     () => state.project.globalStyle.background.ambientAlgorithm ?? 'balanced',
   );
   const [sortingBusy, setSortingBusy] = useState(false);
+  const [, setIconVersion] = useState(0);
+
+  useEffect(() => onEmptyPosterVariantChange(() => setIconVersion((v) => v + 1)), []);
 
   const [dragState, setDragState] = useState<{
     slotId: string;
@@ -361,13 +422,6 @@ export function LeftSidebar({
   };
 
   const handleAddMovie = (candidate: TmdbSearchCandidate, openPickerAfter: boolean) => {
-    if (existingTmdbIds.has(candidate.id)) {
-      const proceed = window.confirm(
-        `"${candidate.title}" è già presente nel collage. Vuoi aggiungerlo comunque come duplicato?`,
-      );
-      if (!proceed) return;
-    }
-
     const posterUrl = candidate.posterPath
       ? buildTmdbImageUrl(candidate.posterPath, 'original')
       : null;
@@ -419,10 +473,17 @@ export function LeftSidebar({
   const handleShuffleSlots = () => {
     if (state.project.items.length <= 1) return;
     dispatch({ type: 'SHUFFLE_SLOTS' });
-    notify('Posizione degli slot mescolata. Usa "Annulla" per ripristinare.', 'info');
+    notify('Posizione degli slot mescolata. Usa "Ripristina ordine" per annullare.', 'info');
   };
 
-  const handleSortSlots = async () => {
+  const handleSortSlots = async (
+    keyOverride?: SlotSortKey,
+    dirOverride?: SlotSortDirection,
+    algoOverride?: DominantColorAlgorithm,
+  ) => {
+    const nextKey = keyOverride ?? sortKey;
+    const nextDir = dirOverride ?? sortDir;
+    const nextAlgo = algoOverride ?? sortColorAlgorithm;
     const items = state.project.items;
     if (items.length <= 1 || sortingBusy) return;
 
@@ -431,7 +492,7 @@ export function LeftSidebar({
       let workingItems = items;
       let colorScores: Record<string, number | null> | undefined;
 
-      if (sortKey === 'runtime') {
+      if (nextKey === 'runtime') {
         const missingIds = Array.from(
           new Set(
             items
@@ -468,7 +529,7 @@ export function LeftSidebar({
             'warn',
           );
         }
-      } else if (sortKey === 'dominant-color') {
+      } else if (nextKey === 'dominant-color') {
         notify('Analisi colore dominante delle locandine…', 'info');
         colorScores = {};
         let missingImages = 0;
@@ -501,7 +562,7 @@ export function LeftSidebar({
           });
         }
 
-        const results = await extractDominantColorsBatch(entries, 4, sortColorAlgorithm);
+        const results = await extractDominantColorsBatch(entries, 4, nextAlgo);
         for (const entry of entries) {
           const info = results[entry.slotId];
           if (!info) {
@@ -512,28 +573,28 @@ export function LeftSidebar({
           }
         }
         if (failedReads > 0) {
-          const extra = missingImages > 0 ? `, ${missingImages} slot senza immagine` : '';
+          const extra = missingImages > 0 ? `, ${missingImages} locandine senza immagine` : '';
           notify(
-            `Ordinato per colore (${failedReads} immagini non leggibili via CORS/rete${extra} in fondo).`,
+            `Ordinato per colore (${failedReads} immagini non leggibili dal sito esterno${extra} in fondo).`,
             'warn',
           );
         } else if (missingImages > 0) {
           notify(
-            `Ordinato per colore (${missingImages} slot senza immagine in fondo).`,
+            `Ordinato per colore (${missingImages} locandine senza immagine in fondo).`,
             'ok',
           );
         } else {
-          notify('Lista slot ordinata per colore dominante. Usa "Annulla" per ripristinare.', 'ok');
+          notify('Lista ordinata per colore dominante. Usa "Ripristina ordine" per annullare.', 'ok');
         }
       }
 
-      const nextSorted = sortSlots(workingItems, sortKey, sortDir, colorScores);
+      const nextSorted = sortSlots(workingItems, nextKey, nextDir, colorScores);
       dispatch({
         type: 'SET_ITEMS_ORDER',
         orderedIds: nextSorted.map((s) => s.slotId),
       });
-      if (sortKey !== 'dominant-color') {
-        notify('Lista slot ordinata. Usa "Annulla" per ripristinare.', 'ok');
+      if (nextKey !== 'dominant-color') {
+        notify('Lista slot ordinata. Usa "Ripristina ordine" per annullare.', 'ok');
       }
     } finally {
       setSortingBusy(false);
@@ -559,7 +620,7 @@ export function LeftSidebar({
           onClick={() => onTabChange('batch')}
         >
           <ListChecks size={13} />
-          <span>Batch</span>
+          <span>Importa elenco</span>
           {pendingOrSkipped > 0 && (
             <span className={`tab-badge ${batchCounts.skipped > 0 ? 'warn' : ''}`}>
               {pendingOrSkipped}
@@ -573,8 +634,7 @@ export function LeftSidebar({
           onClick={() => onTabChange('list')}
         >
           <Layers size={13} />
-          <span>Lista</span>
-          <span className="tab-badge">{state.project.items.length}</span>
+          <span>Locandine</span>
         </button>
       </div>
 
@@ -610,9 +670,16 @@ export function LeftSidebar({
                 className="input"
                 type="search"
                 aria-label="Cerca film per titolo e anno"
-                placeholder="Es. Dune 2021, Oldboy, La Città Incantata…"
+                placeholder="Es. Resurrection, Oldboy, Pompo, la cinefila…"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setQuery(next);
+                  if (!next.trim()) {
+                    setResults([]);
+                    setSearchError(null);
+                  }
+                }}
               />
               <button className="btn btn-primary" type="submit" disabled={searching || !query.trim()}>
                 <Search size={14} />
@@ -628,7 +695,7 @@ export function LeftSidebar({
                 }}
               >
                 <Upload size={13} />
-                <span>File locale</span>
+                <span>Dal dispositivo</span>
               </button>
               <button
                 className="btn btn-sm"
@@ -638,7 +705,7 @@ export function LeftSidebar({
                 }}
               >
                 <Link2 size={13} />
-                <span>URL pubblico</span>
+                <span>Da link</span>
               </button>
             </div>
 
@@ -684,9 +751,9 @@ export function LeftSidebar({
                           title="Aggiungi e scegli subito la locandina"
                         >
                           <ImageIcon size={12} />
-                          <span>Scegli poster</span>
+                          <span>Locandina</span>
                         </button>
-                        {isDup && <span className="pill warn">Duplicato</span>}
+                        {isDup && <span className="pill warn">Aggiunto</span>}
                       </div>
                     </div>
                   </div>
@@ -720,22 +787,27 @@ export function LeftSidebar({
               )}
               <button
                 className="btn btn-sm"
-                onClick={() => addPlaceholderSlot('Placeholder', 'placeholder')}
+                onClick={() => addPlaceholderSlot('Vuota', 'placeholder')}
               >
                 <Plus size={13} />
-                <span>Slot vuoto</span>
+                <span>Aggiungi vuota</span>
               </button>
             </div>
 
             {state.project.items.length > 1 && (
               <div className="slot-order-bar" aria-label="Ordinamento e mescolamento slot">
+                <span className="field-label">Ordine lista</span>
                 <div className="slot-order-row">
                   <select
                     className="select"
                     aria-label="Criterio ordinamento slot"
                     value={sortKey}
                     disabled={sortingBusy}
-                    onChange={(e) => setSortKey(e.target.value as SlotSortKey)}
+                    onChange={(e) => {
+                      const nextKey = e.target.value as SlotSortKey;
+                      setSortKey(nextKey);
+                      void handleSortSlots(nextKey, sortDir, sortColorAlgorithm);
+                    }}
                   >
                     <option value="release-year">Data di uscita</option>
                     <option value="title">Alfabetico (titolo)</option>
@@ -745,22 +817,28 @@ export function LeftSidebar({
                   </select>
                   <button
                     type="button"
-                    className="btn btn-sm"
+                    className="icon-btn bordered"
                     title={sortDir === 'asc' ? 'Ordine crescente' : 'Ordine decrescente'}
                     aria-label={sortDir === 'asc' ? 'Inverti in decrescente' : 'Inverti in crescente'}
                     disabled={sortingBusy}
-                    onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+                    onClick={() => {
+                      const nextDir = sortDir === 'asc' ? 'desc' : 'asc';
+                      setSortDir(nextDir);
+                      void handleSortSlots(sortKey, nextDir, sortColorAlgorithm);
+                    }}
                   >
-                    {sortDir === 'asc' ? '↑' : '↓'}
+                    {sortDir === 'asc' ? <ArrowUp size={15} /> : <ArrowDown size={15} />}
                   </button>
+                  <span className="slot-order-sep" aria-hidden="true" />
                   <button
                     type="button"
-                    className="btn btn-sm"
+                    className="icon-btn bordered"
+                    title="Mescola l'ordine in modo casuale"
+                    aria-label="Mescola l'ordine in modo casuale"
                     disabled={sortingBusy}
-                    onClick={() => void handleSortSlots()}
+                    onClick={handleShuffleSlots}
                   >
-                    <ArrowUpDown size={13} />
-                    <span>{sortingBusy ? '…' : 'Ordina'}</span>
+                    <Shuffle size={15} />
                   </button>
                 </div>
                 {sortKey === 'dominant-color' && (
@@ -769,9 +847,11 @@ export function LeftSidebar({
                     aria-label="Algoritmo colore dominante ordinamento"
                     value={sortColorAlgorithm}
                     disabled={sortingBusy}
-                    onChange={(e) =>
-                      setSortColorAlgorithm(e.target.value as DominantColorAlgorithm)
-                    }
+                    onChange={(e) => {
+                      const nextAlgo = e.target.value as DominantColorAlgorithm;
+                      setSortColorAlgorithm(nextAlgo);
+                      void handleSortSlots(sortKey, sortDir, nextAlgo);
+                    }}
                   >
                     {DOMINANT_COLOR_ALGORITHMS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
@@ -780,17 +860,8 @@ export function LeftSidebar({
                     ))}
                   </select>
                 )}
-                <div className="inline-row" style={{ gap: 6, flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    disabled={sortingBusy}
-                    onClick={handleShuffleSlots}
-                  >
-                    <Shuffle size={13} />
-                    <span>Mescola</span>
-                  </button>
-                  {state.previousItemsOrder && (
+                {state.previousItemsOrder && (
+                  <div className="inline-row" style={{ justifyContent: 'flex-end' }}>
                     <button
                       type="button"
                       className="btn btn-ghost btn-sm"
@@ -800,17 +871,17 @@ export function LeftSidebar({
                       }}
                     >
                       <Undo2 size={13} />
-                      <span>Annulla ordine</span>
+                      <span>Ripristina ordine</span>
                     </button>
-                  )}
-                </div>
+                  </div>
+                )}
               </div>
             )}
 
             {filterActive && state.project.items.length > 0 && (
               <div className="inline-row slot-filter-summary" role="status">
                 <span className="stat-sub">
-                  {filteredSlots.length} di {state.project.items.length} slot · riordino disattivato
+                  {filteredSlots.length} di {state.project.items.length} locandine · riordino disattivato
                 </span>
                 <button
                   type="button"
@@ -877,6 +948,7 @@ export function LeftSidebar({
                       data-reorder-item={filterActive ? undefined : 'true'}
                       className={[
                         'slot-item-row',
+                        'slot-card-35mm',
                         state.selectedSlotId === slot.slotId ? 'selected' : '',
                         isDragging ? 'is-dragging' : '',
                         showDropBefore ? 'drop-before' : '',
@@ -891,145 +963,177 @@ export function LeftSidebar({
                       }
                       onClick={() => dispatch({ type: 'SELECT_SLOT', slotId: slot.slotId })}
                     >
-                      <button
-                        type="button"
-                        className="slot-drag-handle"
-                        aria-label={`Trascina per riordinare ${title}`}
-                        title={
-                          filterActive
-                            ? 'Disattiva i filtri per riordinare'
-                            : 'Trascina per riordinare'
-                        }
-                        disabled={filterActive}
-                        onClick={(e) => e.stopPropagation()}
-                        onPointerDown={(e) => {
-                          if (filterActive) return;
-                          handleHandlePointerDown(e, slot.slotId, index);
-                        }}
-                        onPointerMove={handleHandlePointerMove}
-                        onPointerUp={(e) => finishPointerDrag(e, false)}
-                        onPointerCancel={(e) => finishPointerDrag(e, true)}
-                        onLostPointerCapture={() => {
-                          if (activeDragRef.current?.slotId === slot.slotId) {
-                            cancelPointerDrag();
-                          }
-                        }}
-                      >
-                        <GripVertical size={20} />
-                      </button>
+                      <div className="slot-sprockets" aria-hidden="true" />
 
-                      <button
-                        type="button"
-                        className="slot-mini-thumb"
-                        title={`Cambia locandina di ${title}`}
-                        aria-label={`Cambia locandina di ${title}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openImagePickerForSlot(slot.slotId, preferredPickerTab);
-                        }}
-                      >
-                        {thumb ? (
-                          <SafeThumbImage
-                            src={thumb}
-                            fallbackSrc={
-                              slot.image?.kind === 'tmdb' && slot.image.filePath
-                                ? buildTmdbImageUrl(slot.image.filePath, 'w342')
-                                : slot.image?.previewUrl || null
+                      <div className="slot-card-body">
+                        <div className="slot-grip-col">
+                          <button
+                            type="button"
+                            className="slot-drag-handle"
+                            aria-label={`Trascina per riordinare ${title}`}
+                            title={
+                              filterActive
+                                ? 'Disattiva i filtri per riordinare'
+                                : 'Trascina per riordinare'
                             }
-                            alt={title}
-                            isLocal={slot.image?.kind === 'local'}
-                            loading="lazy"
-                            iconSize={20}
+                            disabled={filterActive}
+                            onClick={(e) => e.stopPropagation()}
+                            onContextMenu={(e) => e.preventDefault()}
+                            onPointerDown={(e) => {
+                              if (filterActive) return;
+                              handleHandlePointerDown(e, slot.slotId, index);
+                            }}
+                            onPointerMove={handleHandlePointerMove}
+                            onPointerUp={(e) => finishPointerDrag(e, false)}
+                            onPointerCancel={(e) => finishPointerDrag(e, true)}
+                            onLostPointerCapture={() => {
+                              if (activeDragRef.current?.slotId === slot.slotId) {
+                                cancelPointerDrag();
+                              }
+                            }}
+                          >
+                            <GripVertical size={18} />
+                          </button>
+                          <SlotPositionInput
+                            index={index}
+                            total={state.project.items.length}
+                            title={title}
+                            disabled={filterActive}
+                            onCommit={(toIndex) =>
+                              dispatch({
+                                type: 'MOVE_SLOT_TO_INDEX',
+                                fromIndex: index,
+                                toIndex,
+                              })
+                            }
                           />
-                        ) : (
-                          <ImageIcon size={20} />
-                        )}
-                      </button>
-
-                      <div className="slot-item-info">
-                        <div className="slot-item-title">{title}</div>
-                        <div className="inline-row" style={{ gap: 5, marginTop: 4, flexWrap: 'wrap' }}>
-                          <span className="stat-sub">#{index + 1}</span>
-                          {slot.tmdb?.releaseYear && (
-                            <span className="stat-sub">{slot.tmdb.releaseYear}</span>
-                          )}
-                          {slot.status === 'skipped' && <span className="pill warn">Saltato</span>}
-                          {slot.status === 'placeholder' && (
-                            <span className="pill neutral">Placeholder</span>
-                          )}
-                          {hasOverride && <span className="pill ok">Override</span>}
-                          {slot.image?.kind === 'local' && <span className="pill info">Locale</span>}
-                          {slot.image?.kind === 'remote' && <span className="pill info">URL</span>}
-                          {slot.image?.corsStatus === 'blocked' && (
-                            <span className="pill danger">CORS</span>
-                          )}
                         </div>
-                      </div>
 
-                      <div className="slot-row-actions">
                         <button
                           type="button"
-                          className="slot-action-btn"
-                          title={filterActive ? 'Disattiva i filtri per riordinare' : 'Sposta su'}
-                          aria-label={`Sposta su ${title}`}
-                          disabled={filterActive || index === 0}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            dispatch({ type: 'MOVE_SLOT_BY', slotId: slot.slotId, delta: -1 });
-                          }}
-                        >
-                          <ArrowUp size={18} />
-                        </button>
-                        <button
-                          type="button"
-                          className="slot-action-btn"
-                          title={filterActive ? 'Disattiva i filtri per riordinare' : 'Sposta giù'}
-                          aria-label={`Sposta giù ${title}`}
-                          disabled={filterActive || index === state.project.items.length - 1}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            dispatch({ type: 'MOVE_SLOT_BY', slotId: slot.slotId, delta: 1 });
-                          }}
-                        >
-                          <ArrowDown size={18} />
-                        </button>
-                        <button
-                          type="button"
-                          className="slot-action-btn"
-                          title="Cambia locandina"
-                          aria-label={`Cambia locandina ${title}`}
+                          className="slot-mini-thumb"
+                          title={`Cambia locandina di ${title}`}
+                          aria-label={`Cambia locandina di ${title}`}
                           onClick={(e) => {
                             e.stopPropagation();
                             openImagePickerForSlot(slot.slotId, preferredPickerTab);
                           }}
                         >
-                          <ImageIcon size={18} />
+                          {thumb ? (
+                            <SafeThumbImage
+                              src={thumb}
+                              fallbackSrc={
+                                slot.image?.kind === 'tmdb' && slot.image.filePath
+                                  ? buildTmdbImageUrl(slot.image.filePath, 'w342')
+                                  : slot.image?.previewUrl || null
+                              }
+                              alt={title}
+                              isLocal={slot.image?.kind === 'local'}
+                              loading="lazy"
+                              iconSize={20}
+                            />
+                          ) : (
+                            <EmptyPosterIcon
+                              variant={getEmptyPosterVariant(slot.slotId)}
+                              size={22}
+                            />
+                          )}
                         </button>
-                        <button
-                          type="button"
-                          className="slot-action-btn"
-                          title="Duplica slot"
-                          aria-label={`Duplica ${title}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            dispatch({ type: 'DUPLICATE_SLOT', slotId: slot.slotId });
-                          }}
-                        >
-                          <Copy size={18} />
-                        </button>
-                        <button
-                          type="button"
-                          className="slot-action-btn danger"
-                          title="Rimuovi slot"
-                          aria-label={`Rimuovi ${title}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            dispatch({ type: 'REMOVE_SLOT', slotId: slot.slotId });
-                          }}
-                        >
-                          <Trash2 size={18} />
-                        </button>
+
+                        <div className="slot-item-main">
+                          <div className="slot-item-info">
+                            <div className="slot-item-title" title={title}>{title}</div>
+                            <div className="inline-row" style={{ gap: 5, marginTop: 3, flexWrap: 'wrap' }}>
+                              {slot.tmdb?.releaseYear && (
+                                <span className="stat-sub">{slot.tmdb.releaseYear}</span>
+                              )}
+                              {slot.status === 'skipped' && <span className="pill warn">Saltato</span>}
+                              {slot.status === 'placeholder' && (
+                                <span className="pill neutral">Vuota</span>
+                              )}
+                              {slot.image?.kind === 'local' && <span className="pill info">Locale</span>}
+                              {slot.image?.kind === 'remote' && <span className="pill info">Link</span>}
+                              {slot.image?.corsStatus === 'blocked' && (
+                                <span
+                                  className="pill danger"
+                                  title="Immagine esterna bloccata dal server di origine"
+                                >
+                                  Bloccata
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="slot-actions-row">
+                            {hasOverride && <span className="pill ok slot-override-pill">Ritoccata</span>}
+                            <button
+                              type="button"
+                              className="slot-action-btn"
+                              title={filterActive ? 'Disattiva i filtri per riordinare' : 'Sposta su'}
+                              aria-label={`Sposta su ${title}`}
+                              disabled={filterActive || index === 0}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                dispatch({ type: 'MOVE_SLOT_BY', slotId: slot.slotId, delta: -1 });
+                              }}
+                            >
+                              <ArrowUp size={15} />
+                            </button>
+                            <button
+                              type="button"
+                              className="slot-action-btn"
+                              title={filterActive ? 'Disattiva i filtri per riordinare' : 'Sposta giù'}
+                              aria-label={`Sposta giù ${title}`}
+                              disabled={filterActive || index === state.project.items.length - 1}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                dispatch({ type: 'MOVE_SLOT_BY', slotId: slot.slotId, delta: 1 });
+                              }}
+                            >
+                              <ArrowDown size={15} />
+                            </button>
+                            <button
+                              type="button"
+                              className="slot-action-btn"
+                              title="Cambia locandina"
+                              aria-label={`Cambia locandina ${title}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openImagePickerForSlot(slot.slotId, preferredPickerTab);
+                              }}
+                            >
+                              <ImageIcon size={15} />
+                            </button>
+                            <button
+                              type="button"
+                              className="slot-action-btn"
+                              title="Duplica locandina"
+                              aria-label={`Duplica ${title}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                dispatch({ type: 'DUPLICATE_SLOT', slotId: slot.slotId });
+                              }}
+                            >
+                              <CopyPlus size={15} />
+                            </button>
+                            <button
+                              type="button"
+                              className="slot-action-btn danger"
+                              title="Rimuovi locandina"
+                              aria-label={`Rimuovi ${title}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                dispatch({ type: 'REMOVE_SLOT', slotId: slot.slotId });
+                              }}
+                            >
+                              <Scissors size={15} />
+                            </button>
+                          </div>
+                        </div>
                       </div>
+
+                      <div className="slot-optical-track" aria-hidden="true" />
+                      <div className="slot-sprockets" aria-hidden="true" />
                     </div>
                   );
                 })}
@@ -1052,13 +1156,15 @@ export function LeftSidebar({
       >
         <div className="modal-inner">
           <div className="modal-header">
-            <h2>Filtri lista slot</h2>
+            <h2>Filtri locandine</h2>
             <button
               type="button"
-              className="btn btn-ghost btn-sm"
+              className="icon-btn bordered"
+              aria-label="Chiudi"
+              title="Chiudi"
               onClick={() => setFilterModalOpen(false)}
             >
-              Chiudi
+              <X size={16} />
             </button>
           </div>
           <div className="modal-body scroller">
@@ -1077,7 +1183,7 @@ export function LeftSidebar({
             </label>
 
             <label className="field">
-              <span className="field-label">Stato slot</span>
+              <span className="field-label">Stato</span>
               <select
                 className="select"
                 aria-label="Filtra per stato slot"
@@ -1090,16 +1196,16 @@ export function LeftSidebar({
                 }
               >
                 <option value="all">Tutti gli stati</option>
-                <option value="confirmed">Confermati</option>
-                <option value="placeholder">Placeholder</option>
+                <option value="confirmed">Confermate</option>
+                <option value="placeholder">Vuote</option>
                 <option value="manual">Manuali</option>
-                <option value="skipped">Saltati</option>
-                <option value="not_found">Non trovati</option>
+                <option value="skipped">Saltate</option>
+                <option value="not_found">Non trovate</option>
               </select>
             </label>
 
             <label className="field">
-              <span className="field-label">Override stile / CSS</span>
+              <span className="field-label">Ritocco</span>
               <select
                 className="select"
                 aria-label="Filtra per override stile"
@@ -1111,14 +1217,14 @@ export function LeftSidebar({
                   }))
                 }
               >
-                <option value="all">Tutti gli slot</option>
-                <option value="with_override">Con override</option>
-                <option value="without_override">Senza override</option>
+                <option value="all">Tutte le locandine</option>
+                <option value="with_override">Ritoccate</option>
+                <option value="without_override">Stile comune</option>
               </select>
             </label>
 
             <label className="field">
-              <span className="field-label">Fonte immagine</span>
+              <span className="field-label">Provenienza</span>
               <select
                 className="select"
                 aria-label="Filtra per fonte immagine"
@@ -1132,16 +1238,16 @@ export function LeftSidebar({
               >
                 <option value="all">Tutte le fonti</option>
                 <option value="tmdb">TMDB</option>
-                <option value="local">File locale</option>
-                <option value="remote">URL pubblico</option>
+                <option value="local">Dal dispositivo</option>
+                <option value="remote">Da link</option>
                 <option value="missing">Senza immagine</option>
               </select>
             </label>
 
             <div className="notice info" style={{ fontSize: 12 }}>
               <span>
-                Mostrati <strong>{filteredSlots.length}</strong> di{' '}
-                <strong>{state.project.items.length}</strong> slot.
+                Mostrate <strong>{filteredSlots.length}</strong> di{' '}
+                <strong>{state.project.items.length}</strong> locandine.
                 {filterActive ? ' Il riordino è disattivato mentre un filtro è attivo.' : ''}
               </span>
             </div>

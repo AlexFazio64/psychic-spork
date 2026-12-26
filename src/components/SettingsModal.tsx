@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Database, ExternalLink, KeyRound, RefreshCw, Trash2 } from 'lucide-react';
+import { CheckCircle2, Database, ExternalLink, KeyRound, Trash2, X } from 'lucide-react';
 import {
   TMDB_API_SETTINGS_URL,
   TMDB_SIGNUP_URL,
@@ -16,6 +16,7 @@ import {
   pruneUnusedLocalAssets,
 } from '../storage/indexedDb.ts';
 import { loadAllReferencedLocalAssetIds } from '../storage/localStore.ts';
+import type { ResolvedTheme, ThemePreference } from '../storage/theme.ts';
 import { clearAmbientBgCache } from '../workers/imageWorkerClient.ts';
 import { NumericField } from './NumericField.tsx';
 
@@ -23,9 +24,18 @@ interface SettingsModalProps {
   open: boolean;
   initialTab?: 'api' | 'storage';
   onClose: () => void;
+  themePreference?: ThemePreference;
+  systemTheme?: ResolvedTheme;
+  onThemePreferenceChange?: (next: ThemePreference) => void;
 }
 
-export function SettingsModal({ open, initialTab = 'api', onClose }: SettingsModalProps) {
+export function SettingsModal({
+  open,
+  initialTab = 'api',
+  onClose,
+  themePreference = 'system',
+  onThemePreferenceChange,
+}: SettingsModalProps) {
   const { state, updateSettings, notify, resetAllLocalData } = useStudio();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const wasOpenRef = useRef(false);
@@ -143,20 +153,26 @@ export function SettingsModal({ open, initialTab = 'api', onClose }: SettingsMod
     >
       {open && (
         <div className="modal-inner">
-          <div className="modal-header">
-            <h2>Impostazioni e Archivio</h2>
-            <button className="btn btn-ghost btn-sm" onClick={onClose}>
-              Chiudi
+          <div className="modal-header" style={{ alignItems: 'center' }}>
+            <h2>Impostazioni</h2>
+            <button
+              type="button"
+              className="icon-btn bordered"
+              aria-label="Chiudi"
+              title="Chiudi"
+              onClick={onClose}
+            >
+              <X size={16} />
             </button>
           </div>
 
-          <div className="panel-tabs" style={{ gridTemplateColumns: '1fr 1fr', padding: '6px 18px' }}>
+          <div className="panel-tabs cols-2" style={{ padding: '0 18px' }}>
             <button
               className={`panel-tab ${tab === 'api' ? 'active' : ''}`}
               onClick={() => setTab('api')}
             >
               <KeyRound size={13} />
-              <span>TMDB API (BYOK)</span>
+              <span>Connessione TMDB</span>
             </button>
             <button
               className={`panel-tab ${tab === 'storage' ? 'active' : ''}`}
@@ -166,11 +182,43 @@ export function SettingsModal({ open, initialTab = 'api', onClose }: SettingsMod
               }}
             >
               <Database size={13} />
-              <span>Archivio e Cache</span>
+              <span>Memoria e cache</span>
             </button>
           </div>
 
           <div className="modal-body scroller">
+            <section className="inspector-section" style={{ borderTop: 'none', paddingTop: 0 }}>
+              <h3 className="section-title">Tema</h3>
+              <div className="theme-choice-group" role="group" aria-label="Tema interfaccia">
+                {(
+                  [
+                    {
+                      value: 'system' as ThemePreference,
+                      title: 'Segui dispositivo',
+                    },
+                    {
+                      value: 'dark' as ThemePreference,
+                      title: 'Scuro',
+                    },
+                    {
+                      value: 'light' as ThemePreference,
+                      title: 'Chiaro',
+                    },
+                  ]
+                ).map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={themePreference === opt.value}
+                    className={`theme-choice-btn ${themePreference === opt.value ? 'active' : ''}`}
+                    onClick={() => onThemePreferenceChange?.(opt.value)}
+                  >
+                    <span className="theme-choice-title">{opt.title}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+
             {tab === 'api' && (
               <>
                 <div className="notice info">
@@ -218,7 +266,7 @@ export function SettingsModal({ open, initialTab = 'api', onClose }: SettingsMod
                 </div>
 
                 <label className="field">
-                  <span className="field-label">Tipo credenziale TMDB</span>
+                  <span className="field-label">Tipo di chiave TMDB</span>
                   <select
                     className="select"
                     value={draft.authType}
@@ -284,7 +332,7 @@ export function SettingsModal({ open, initialTab = 'api', onClose }: SettingsMod
 
                 <div className="row-2">
                   <label className="field">
-                    <span className="field-label">Qualità anteprima griglia</span>
+                    <span className="field-label">Qualità anteprima</span>
                     <select
                       className="select"
                       value={draft.previewQuality}
@@ -317,16 +365,9 @@ export function SettingsModal({ open, initialTab = 'api', onClose }: SettingsMod
                 <div className="inline-row" style={{ justifyContent: 'space-between' }}>
                   <span className="stat-sub">
                     {stats?.browserQuotaBytes
-                      ? `Quota browser: ${formatBytes(stats.browserUsageBytes ?? 0)} / ${formatBytes(stats.browserQuotaBytes)}`
+                      ? `Spazio del sito: ${formatBytes(stats.browserUsageBytes ?? 0)} su ${formatBytes(stats.browserQuotaBytes)}`
                       : 'Riepilogo spazio locale'}
                   </span>
-                  <button
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => void refreshStats()}
-                  >
-                    <RefreshCw size={12} />
-                    <span>Aggiorna</span>
-                  </button>
                 </div>
 
                 <div className="stats-grid">
@@ -353,10 +394,10 @@ export function SettingsModal({ open, initialTab = 'api', onClose }: SettingsMod
                 </div>
 
                 <section className="section">
-                  <h3 className="section-title">Pulizia manuale</h3>
+                  <h3 className="section-title">Pulizia memoria</h3>
                   <div className="inline-row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
                     <div>
-                      <div style={{ fontWeight: 500 }}>Svuota cache API e anteprime</div>
+                      <div style={{ fontWeight: 500 }}>Cache ricerche e anteprime</div>
                       <div className="stat-sub">
                         Mantiene intatti progetti, upload locali e chiave BYOK.
                       </div>
@@ -367,7 +408,7 @@ export function SettingsModal({ open, initialTab = 'api', onClose }: SettingsMod
                       onClick={() => void handleClearCache()}
                     >
                       <Trash2 size={13} />
-                      <span>Svuota cache</span>
+                      <span>Svuota</span>
                     </button>
                   </div>
 
@@ -383,21 +424,27 @@ export function SettingsModal({ open, initialTab = 'api', onClose }: SettingsMod
                       disabled={busyCache}
                       onClick={() => void handlePruneOrphans()}
                     >
-                      Pulisci orfani
+                      <Trash2 size={13} />
+                      <span>Svuota</span>
                     </button>
                   </div>
-                </section>
 
-                <section className="section">
-                  <h3 className="section-title">Zona pericolosa</h3>
-                  <button
-                    className="btn btn-danger"
-                    disabled={busyCache}
-                    onClick={() => void handleFullReset()}
-                  >
-                    <Trash2 size={13} />
-                    <span>Reset completo dati locali</span>
-                  </button>
+                  <div className="inline-row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', paddingTop: 6, borderTop: '1px solid var(--border-subtle)' }}>
+                    <div>
+                      <div style={{ fontWeight: 500 }}>Ripristina tutto</div>
+                      <div className="stat-sub">
+                        Elimina progetti, cache, upload e chiave TMDB da questo browser.
+                      </div>
+                    </div>
+                    <button
+                      className="btn btn-danger"
+                      disabled={busyCache}
+                      onClick={() => void handleFullReset()}
+                    >
+                      <Trash2 size={13} />
+                      <span>Reset completo</span>
+                    </button>
+                  </div>
                 </section>
               </>
             )}

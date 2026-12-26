@@ -25,28 +25,28 @@ export interface DominantColorAlgorithmOption {
 export const DOMINANT_COLOR_ALGORITHMS: readonly DominantColorAlgorithmOption[] = [
   {
     value: 'balanced',
-    label: 'Bilanciato (media HSL)',
-    description: 'Media pesata per saturazione e luminosità media.',
+    label: 'Equilibrato',
+    description: 'Bilancia toni medi e saturazione delle locandine.',
   },
   {
     value: 'vibrant',
-    label: 'Vivace (accenti)',
-    description: 'Enfatizza i colori più saturi per un effetto più energico.',
+    label: 'Vivido',
+    description: 'Esalta i colori più intensi e saturi.',
   },
   {
     value: 'kmeans',
-    label: 'Cluster (K-Means)',
-    description: 'Isola un colore reale della locandina evitando toni spenti.',
+    label: 'Dominante',
+    description: 'Isola il colore principale evitando i toni spenti.',
   },
   {
     value: 'edge',
-    label: 'Bordo (perimetro)',
-    description: 'Pesa i bordi del poster per estenderlo nello sfondo.',
+    label: 'Dal bordo',
+    description: 'Riprende le tinte ai margini della locandina.',
   },
   {
     value: 'median-cut',
-    label: 'Scuro / Moody (Median Cut)',
-    description: 'Quantizza i colori e sceglie il gruppo più popoloso.',
+    label: 'Cupo',
+    description: 'Privilegia i toni scuri e più diffusi dell’immagine.',
   },
 ];
 

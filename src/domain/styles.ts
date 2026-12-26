@@ -259,19 +259,23 @@ export function computeOutsideCaptionHeight(metrics: {
   fontSizePx: number;
   maxLines: 1 | 2;
   paddingYPx: number;
+  outsideGapPx?: number;
 }): number {
   const lineBlock = Math.ceil(metrics.fontSizePx * 1.3 * metrics.maxLines);
-  return Math.max(20, Math.round(lineBlock + metrics.paddingYPx * 2 + 4));
+  const outerPad = Math.max(3, Math.round(metrics.paddingYPx * 0.55));
+  const gap = Math.max(0, Math.round(metrics.outsideGapPx ?? 2));
+  return Math.max(16, Math.round(lineBlock + outerPad * 2 + gap));
 }
 
 export function computeOutsideCaptionHeightPx(
-  caption: Pick<CaptionStyle, 'fontSize' | 'fontSizeUnit' | 'maxLines' | 'paddingY' | 'paddingYUnit'>,
+  caption: Pick<CaptionStyle, 'fontSize' | 'fontSizeUnit' | 'maxLines' | 'paddingY' | 'paddingYUnit' | 'outsideGap'>,
   slotHeightPx: number,
 ): number {
   return computeOutsideCaptionHeight({
     fontSizePx: resolveLengthPx(caption.fontSize, caption.fontSizeUnit, slotHeightPx),
     paddingYPx: resolveLengthPx(caption.paddingY, caption.paddingYUnit, slotHeightPx),
     maxLines: caption.maxLines,
+    outsideGapPx: caption.outsideGap ?? 2,
   });
 }
 
@@ -303,7 +307,8 @@ export function formatYearBadgeText(
     return { lines: [line1, line2], fullText: `${line1}\n${line2}` };
   }
   if (format === 'YY') {
-    const text = parentheses ? `(${last2})` : last2;
+    const short = `’${last2}`;
+    const text = parentheses ? `(${short})` : short;
     return { lines: [text], fullText: text };
   }
   const text = parentheses ? `(${full})` : full;

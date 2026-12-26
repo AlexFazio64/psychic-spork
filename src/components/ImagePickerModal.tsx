@@ -1,13 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Film, Image as ImageIcon, Link2, Upload } from 'lucide-react';
-import { buildTmdbImageUrl, getMovieImages } from '../api/tmdb.ts';
+import {
+  ArrowDownWideNarrow,
+  Check,
+  Globe,
+  Image as ImageIcon,
+  Link2,
+  Upload,
+  X,
+} from 'lucide-react';
+import { getMovieImages } from '../api/tmdb.ts';
+import {
+  getEmptyPosterVariant,
+  setEmptyPosterVariant,
+} from '../storage/emptyPosterIcons.ts';
+import { EmptyPosterIcon, type EmptyPosterVariant } from './EmptyPosterIcon.tsx';
 import {
   classifyAspectRatio,
   filterAndSortImages,
   getAvailableImageLanguages,
-  getImageIdentityKey,
-  getReusableSlotImages,
-  type ReusableCoverOption,
 } from '../domain/images.ts';
 import {
   createId,
@@ -26,7 +36,6 @@ type PickerTab = 'tmdb' | 'local' | 'remote' | 'placeholder';
 export function ImagePickerModal() {
   const {
     state,
-    localAssetUrls,
     pickerRequest,
     closeImagePicker,
     dispatch,
@@ -55,6 +64,7 @@ export function ImagePickerModal() {
     error?: string;
   } | null>(null);
   const [dropActive, setDropActive] = useState(false);
+  const [interactReady, setInteractReady] = useState(false);
 
   const slot = useMemo(
     () =>
@@ -69,6 +79,8 @@ export function ImagePickerModal() {
     if (!dialog) return;
 
     if (pickerRequest && slot) {
+      setInteractReady(false);
+      const timer = window.setTimeout(() => setInteractReady(true), 260);
       setTab(
         pickerRequest.initialTab === 'tmdb' && !slot.tmdb
           ? slot.status === 'placeholder'
@@ -83,8 +95,10 @@ export function ImagePickerModal() {
         setImages([]);
       }
       if (!dialog.open) dialog.showModal();
+      return () => window.clearTimeout(timer);
     } else if (dialog.open) {
       dialog.close();
+      setInteractReady(false);
     }
   }, [pickerRequest, slot]);
 
@@ -133,48 +147,21 @@ export function ImagePickerModal() {
     [images, category, language, textlessOnly, sortBy, state.settings.primaryLanguage],
   );
 
-  const reusableCovers = useMemo(
-    () => (slot ? getReusableSlotImages(state.project.items, slot.slotId) : []),
-    [state.project.items, slot],
-  );
-
-  const currentImageKey = useMemo(() => getImageIdentityKey(slot?.image), [slot?.image]);
-
-  const getCoverThumbUrl = (opt: ReusableCoverOption): string | null => {
-    if (opt.image.kind === 'local') {
-      return (
-        (opt.image.localAssetId && localAssetUrls[opt.image.localAssetId]) ||
-        opt.image.embeddedDataUrl ||
-        null
-      );
-    }
-    if (opt.image.kind === 'tmdb' && opt.image.filePath) {
-      return buildTmdbImageUrl(opt.image.filePath, 'w342');
-    }
-    return opt.image.previewUrl || opt.image.url || null;
-  };
-
-  const handleUseGenericPlaceholder = () => {
+  const handleUseGenericPlaceholder = (variant: EmptyPosterVariant) => {
     if (!slot) return;
+    setEmptyPosterVariant(slot.slotId, variant);
     dispatch({
       type: 'SET_SLOT_IMAGE',
       slotId: slot.slotId,
       status: 'placeholder',
       image: null,
     });
-    notify('Placeholder generico applicato allo slot.', 'info');
-    closeImagePicker();
-  };
-
-  const handleSelectPlaceholderCover = (opt: ReusableCoverOption) => {
-    if (!slot) return;
-    dispatch({
-      type: 'SET_SLOT_IMAGE',
-      slotId: slot.slotId,
-      status: 'placeholder',
-      image: { ...opt.image },
-    });
-    notify(`Copertina "${opt.label}" impostata come placeholder.`, 'ok');
+    notify(
+      variant === 'clapperboard'
+        ? 'Locandina vuota (Ciak) applicata.'
+        : 'Locandina vuota (Fotogramma) applicata.',
+      'info',
+    );
     closeImagePicker();
   };
 
@@ -287,12 +274,17 @@ export function ImagePickerModal() {
       },
     });
     if (check.status === 'blocked') {
-      notify('URL salvato, ma CORS bloccato: l\'export PNG potrebbe richiedere un file locale.', 'warn');
+      notify(
+        "Indirizzo salvato, ma il sito esterno blocca il salvataggio nell'immagine finale: carica un file dal dispositivo per esportarla.",
+        'warn',
+      );
     } else {
-      notify('Immagine da URL remoto applicata allo slot.', 'ok');
+      notify('Immagine applicata alla locandina.', 'ok');
     }
     closeImagePicker();
   };
+
+  const activeEmptyVariant = getEmptyPosterVariant(slot?.slotId ?? '');
 
   return (
     <dialog
@@ -302,55 +294,63 @@ export function ImagePickerModal() {
       onClose={closeImagePicker}
     >
       {pickerRequest && slot && (
-        <div className="modal-inner">
-          <div className="modal-header">
+        <div
+          className="modal-inner"
+          style={{ pointerEvents: interactReady ? 'auto' : 'none' }}
+        >
+          <div className="modal-header" style={{ alignItems: 'center' }}>
             <h2>
-              Locandina — {slot.tmdb?.title || slot.rawQuery || 'Slot'}
+              Locandina · {slot.tmdb?.title || slot.rawQuery || 'Vuota'}
             </h2>
-            <button className="btn btn-ghost btn-sm" onClick={closeImagePicker}>
-              Chiudi
+            <button
+              type="button"
+              className="icon-btn bordered"
+              aria-label="Chiudi"
+              title="Chiudi"
+              onClick={closeImagePicker}
+            >
+              <X size={16} />
             </button>
           </div>
 
-          <div className="panel-tabs" style={{ padding: '6px 18px' }}>
+          <div className="panel-tabs cols-4">
             <button
               className={`panel-tab ${tab === 'tmdb' ? 'active' : ''}`}
               disabled={!slot.tmdb}
               onClick={() => setTab('tmdb')}
             >
               <ImageIcon size={13} />
-              <span>TMDB ({images.length})</span>
+              <span>TMDB</span>
             </button>
             <button
               className={`panel-tab ${tab === 'local' ? 'active' : ''}`}
               onClick={() => setTab('local')}
             >
               <Upload size={13} />
-              <span>File locale</span>
+              <span>Carica</span>
             </button>
             <button
               className={`panel-tab ${tab === 'remote' ? 'active' : ''}`}
               onClick={() => setTab('remote')}
             >
               <Link2 size={13} />
-              <span>URL pubblico</span>
+              <span>Link</span>
             </button>
             <button
               className={`panel-tab ${tab === 'placeholder' ? 'active' : ''}`}
               onClick={() => setTab('placeholder')}
             >
-              <Film size={13} />
-              <span>Placeholder ({reusableCovers.length})</span>
+              <EmptyPosterIcon variant="film" size={13} />
+              <span>Vuota</span>
             </button>
           </div>
 
-          <div className="modal-body scroller">
+          <div className="modal-body scroller" style={{ minHeight: 360 }}>
             {tab === 'tmdb' && (
               <>
-                <div className="inline-row" style={{ flexWrap: 'wrap', justifyContent: 'space-between' }}>
-                  <div className="filter-chips">
+                <div className="inline-row" style={{ flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
+                  <div className="filter-chips" style={{ flexWrap: 'wrap' }}>
                     {([
-                      ['all', 'Tutti'],
                       ['poster', 'Poster ~2:3'],
                       ['backdrop', 'Backdrop ~16:9'],
                       ['square', 'Quadrati'],
@@ -358,72 +358,111 @@ export function ImagePickerModal() {
                     ] as const).map(([val, label]) => (
                       <button
                         key={val}
+                        type="button"
                         className={`chip-btn ${category === val ? 'active' : ''}`}
-                        onClick={() => setCategory(val)}
+                        onClick={() => setCategory(category === val ? 'all' : val)}
                       >
                         {label}
                       </button>
                     ))}
+                    <button
+                      type="button"
+                      className={`chip-btn ${textlessOnly ? 'active' : ''}`}
+                      aria-pressed={textlessOnly}
+                      onClick={() => setTextlessOnly(!textlessOnly)}
+                    >
+                      Textless
+                    </button>
+                    <button
+                      type="button"
+                      className={`chip-btn ${includeAllLangs ? 'active' : ''}`}
+                      aria-pressed={includeAllLangs}
+                      onClick={() => setIncludeAllLangs(!includeAllLangs)}
+                    >
+                      Internazionali
+                    </button>
+                    {(category !== 'all' || textlessOnly || includeAllLangs || language !== 'all') && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        style={{ height: 24, padding: '0 6px', fontSize: 11 }}
+                        onClick={() => {
+                          setCategory('all');
+                          setTextlessOnly(false);
+                          setIncludeAllLangs(false);
+                          setLanguage('all');
+                        }}
+                      >
+                        Pulisci filtri
+                      </button>
+                    )}
                   </div>
 
-                  <div className="inline-row" style={{ flexWrap: 'wrap' }}>
-                    <select
-                      className="select"
-                      style={{ width: 'auto', height: 28, padding: '0 8px' }}
-                      value={language}
-                      aria-label="Filtra per lingua"
-                      onChange={(e) => setLanguage(e.target.value)}
-                    >
-                      <option value="all">Tutte le lingue</option>
-                      <option value="null">Solo textless (nessun testo)</option>
-                      {availableLanguages.map((l) => (
-                        <option key={l} value={l}>
-                          {l.toUpperCase()}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="inline-row" style={{ flexWrap: 'wrap', gap: 8 }}>
+                    <label className="inline-row" style={{ gap: 4, fontSize: 11, color: 'var(--text-secondary)' }}>
+                      <Globe size={12} aria-hidden="true" />
+                      <span>Lingua</span>
+                      <select
+                        className="select"
+                        style={{ width: 'auto', height: 28, padding: '0 26px 0 8px' }}
+                        value={language}
+                        aria-label="Filtra per lingua"
+                        onChange={(e) => setLanguage(e.target.value)}
+                      >
+                        <option value="all">Tutte</option>
+                        <option value="null">Senza testo</option>
+                        {availableLanguages.map((l) => (
+                          <option key={l} value={l}>
+                            {l.toUpperCase()}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
 
-                    <select
-                      className="select"
-                      style={{ width: 'auto', height: 28, padding: '0 8px' }}
-                      value={sortBy}
-                      aria-label="Ordina immagini"
-                      onChange={(e) => setSortBy(e.target.value as 'resolution' | 'votes' | 'language')}
-                    >
-                      <option value="resolution">Risoluzione ↓</option>
-                      <option value="votes">Voti ↓</option>
-                      <option value="language">Lingua preferita</option>
-                    </select>
+                    <label className="inline-row" style={{ gap: 4, fontSize: 11, color: 'var(--text-secondary)' }}>
+                      <ArrowDownWideNarrow size={12} aria-hidden="true" />
+                      <span>Ordina</span>
+                      <select
+                        className="select"
+                        style={{ width: 'auto', height: 28, padding: '0 26px 0 8px' }}
+                        value={sortBy}
+                        aria-label="Ordina immagini"
+                        onChange={(e) => setSortBy(e.target.value as 'resolution' | 'votes' | 'language')}
+                      >
+                        <option value="resolution">Risoluzione ↓</option>
+                        <option value="votes">Voti ↓</option>
+                        <option value="language">Lingua preferita</option>
+                      </select>
+                    </label>
                   </div>
-                </div>
-
-                <div className="inline-row" style={{ gap: 16 }}>
-                  <label className="check-row" style={{ fontSize: 11.5 }}>
-                    <input
-                      type="checkbox"
-                      checked={textlessOnly}
-                      onChange={(e) => setTextlessOnly(e.target.checked)}
-                    />
-                    <span>Solo senza testo</span>
-                  </label>
-                  <label className="check-row" style={{ fontSize: 11.5 }}>
-                    <input
-                      type="checkbox"
-                      checked={includeAllLangs}
-                      onChange={(e) => setIncludeAllLangs(e.target.checked)}
-                    />
-                    <span>Scarica anche altre lingue</span>
-                  </label>
                 </div>
 
                 {error && <div className="notice danger">{error}</div>}
-                {loading && <div className="stat-sub">Caricamento locandine da TMDB…</div>}
+                <p className="visually-hidden" role="status">
+                  {loading ? 'Caricamento locandine da TMDB in corso.' : ''}
+                </p>
+                {loading && (
+                  <div
+                    className="picker-grid picker-skeleton-grid"
+                    aria-busy="true"
+                    aria-hidden="true"
+                  >
+                    {Array.from({ length: 6 }).map((_, idx) => (
+                      <div key={idx} className="picker-skeleton-card">
+                        <div className="picker-skeleton-media" />
+                        <div className="picker-skeleton-line" />
+                        <div className="picker-skeleton-line short" />
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 {!loading && !error && filteredImages.length === 0 && (
                   <div className="stat-sub">Nessuna immagine corrisponde ai filtri selezionati.</div>
                 )}
 
-                <div className="picker-grid">
+                {!loading && (
+                  <div className="picker-grid">
                   {filteredImages.map((img) => {
                     const isSelected = slot.image?.filePath === img.filePath;
                     return (
@@ -455,7 +494,8 @@ export function ImagePickerModal() {
                       </button>
                     );
                   })}
-                </div>
+                  </div>
+                )}
               </>
             )}
 
@@ -501,7 +541,7 @@ export function ImagePickerModal() {
             {tab === 'remote' && (
               <div className="field" style={{ gap: 10 }}>
                 <label className="field">
-                  <span className="field-label">URL pubblico immagine (HTTPS)</span>
+                  <span className="field-label">Indirizzo pubblico</span>
                   <input
                     className="input"
                     type="url"
@@ -521,15 +561,15 @@ export function ImagePickerModal() {
                     disabled={!remoteUrl.trim() || remoteCheck?.checking}
                     onClick={() => void handleCheckRemote()}
                   >
-                    {remoteCheck?.checking ? 'Verifica…' : 'Verifica CORS'}
+                    {remoteCheck?.checking ? 'Verifica…' : 'Verifica disponibilità'}
                   </button>
                   <button
                     className="btn btn-primary"
                     type="button"
-                    disabled={!remoteUrl.trim()}
+                    disabled={remoteCheck?.status !== 'ok'}
                     onClick={() => void handleSaveRemote()}
                   >
-                    Usa questa immagine
+                    Applica
                   </button>
                 </div>
 
@@ -545,8 +585,8 @@ export function ImagePickerModal() {
                   >
                     <span>
                       {remoteCheck.status === 'ok'
-                        ? `OK per export PNG (${remoteCheck.width}×${remoteCheck.height} px).`
-                        : remoteCheck.error || 'Impossibile verificare l\'immagine.'}
+                        ? `Immagine disponibile (${remoteCheck.width}×${remoteCheck.height} px).`
+                        : remoteCheck.error || 'Impossibile verificare la disponibilità dell\'immagine.'}
                     </span>
                   </div>
                 )}
@@ -573,105 +613,48 @@ export function ImagePickerModal() {
             )}
 
             {tab === 'placeholder' && (
-              <>
-                <div className="notice info" style={{ fontSize: 12 }}>
-                  <span>
-                    Scegli un placeholder generico oppure riutilizza una delle copertine già
-                    disponibili negli altri slot del progetto.
-                  </span>
-                </div>
-
-                <div className="picker-grid">
-                  <button
-                    type="button"
-                    className={`picker-card ${slot.status === 'placeholder' && !slot.image ? 'selected' : ''}`}
-                    onClick={handleUseGenericPlaceholder}
-                  >
-                    <div
-                      className="picker-img-box"
-                      style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 8,
-                        color: 'var(--text-secondary)',
-                      }}
+              <div className="picker-grid">
+                {(
+                  [
+                    { variant: 'film', label: 'Fotogramma' },
+                    { variant: 'clapperboard', label: 'Ciak' },
+                  ] as const
+                ).map(({ variant, label }) => {
+                  const isSelected =
+                    slot.status === 'placeholder' &&
+                    !slot.image &&
+                    activeEmptyVariant === variant;
+                  return (
+                    <button
+                      key={variant}
+                      type="button"
+                      className={`picker-card ${isSelected ? 'selected' : ''}`}
+                      aria-pressed={isSelected}
+                      onClick={() => handleUseGenericPlaceholder(variant)}
                     >
-                      <Film size={28} />
-                      <span style={{ fontSize: 11.5 }}>Placeholder generico</span>
-                    </div>
-                    <div className="picker-meta">
-                      <span>Nessuna immagine</span>
-                    </div>
-                    <div className="inline-row" style={{ justifyContent: 'space-between' }}>
-                      <span className="pill neutral">Default</span>
-                      {slot.status === 'placeholder' && !slot.image && (
-                        <Check size={13} color="var(--accent)" />
-                      )}
-                    </div>
-                  </button>
-
-                  {reusableCovers.map((opt) => {
-                    const thumbUrl = getCoverThumbUrl(opt);
-                    const isSelected = currentImageKey !== null && currentImageKey === opt.key;
-                    const kindLabel =
-                      opt.image.kind === 'tmdb'
-                        ? 'TMDB'
-                        : opt.image.kind === 'local'
-                          ? 'Locale'
-                          : 'URL';
-
-                    return (
-                      <button
-                        key={opt.key}
-                        type="button"
-                        className={`picker-card ${isSelected ? 'selected' : ''}`}
-                        onClick={() => handleSelectPlaceholderCover(opt)}
+                      <div
+                        className="picker-img-box"
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 8,
+                          color: 'var(--text-secondary)',
+                          aspectRatio: '2 / 3',
+                        }}
                       >
-                        <div className={`picker-img-box ${opt.image.aspectRatio > 1.2 ? 'wide' : ''}`}>
-                          {thumbUrl ? (
-                            <SafeThumbImage
-                              src={thumbUrl}
-                              fallbackSrc={opt.image.previewUrl || opt.image.url || null}
-                              alt={opt.label}
-                              isLocal={opt.image.kind === 'local'}
-                              loading="lazy"
-                              iconSize={24}
-                            />
-                          ) : (
-                            <ImageIcon size={24} />
-                          )}
-                        </div>
-                        <div className="picker-meta">
-                          <span
-                            title={opt.label}
-                            style={{
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
-                              maxWidth: '100%',
-                            }}
-                          >
-                            {opt.label}
-                          </span>
-                        </div>
-                        <div className="inline-row" style={{ justifyContent: 'space-between' }}>
-                          <span className="pill info">{kindLabel}</span>
-                          {isSelected && <Check size={13} color="var(--accent)" />}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {reusableCovers.length === 0 && (
-                  <div className="stat-sub">
-                    Non ci sono ancora copertine in altri slot da riutilizzare. Aggiungi prima un
-                    film o un&apos;immagine al collage.
-                  </div>
-                )}
-              </>
+                        <EmptyPosterIcon variant={variant} size={32} />
+                        <span style={{ fontSize: 11.5 }}>{label}</span>
+                      </div>
+                      <div className="inline-row" style={{ justifyContent: 'space-between', minHeight: 16 }}>
+                        <span className="stat-sub">{isSelected ? 'In uso' : 'Seleziona'}</span>
+                        {isSelected && <Check size={13} color="var(--accent)" />}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             )}
           </div>
         </div>
