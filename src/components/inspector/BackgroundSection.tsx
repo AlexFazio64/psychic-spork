@@ -46,10 +46,10 @@ export function BackgroundSection({
       {effectiveScope === 'global' && (
         <div className="field" style={{ gap: 8 }}>
           <label className="field">
-            <span className="field-label">Sfondo tela</span>
+            <span className="field-label">Sfondo Grid</span>
             <select
               className="select"
-              aria-label="Sfondo tela"
+              aria-label="Sfondo Grid"
               value={globalStyle.background.type}
               onChange={(e) => {
                 const nextType = e.target.value as BackgroundStyle['type'];
@@ -79,7 +79,7 @@ export function BackgroundSection({
               <input
                 className="color-swatch"
                 type="color"
-                aria-label="Colore sfondo tela"
+                aria-label="Colore sfondo Grid"
                 value={globalStyle.background.color}
                 onChange={(e) => updateBackground('canvas', { color: e.target.value })}
               />
@@ -173,9 +173,11 @@ export function BackgroundSection({
                   />
                 </label>
               </div>
-              <div className="field">
-                <span className="field-label">Colore di riserva</span>
-                <div className="color-input-wrap">
+              <details className="field" style={{ gap: 6 }}>
+                <summary className="field-label" style={{ cursor: 'pointer', listStyle: 'none' }}>
+                  Colore di riserva
+                </summary>
+                <div className="color-input-wrap" style={{ marginTop: 6 }}>
                   <input
                     className="color-swatch"
                     type="color"
@@ -189,7 +191,7 @@ export function BackgroundSection({
                     onChange={(e) => updateBackground('canvas', { color: e.target.value })}
                   />
                 </div>
-              </div>
+              </details>
             </div>
           )}
 

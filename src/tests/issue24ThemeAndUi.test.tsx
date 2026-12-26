@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App.tsx';
 import { createDefaultProject, createEmptySlot } from '../domain/types.ts';
@@ -97,12 +97,13 @@ describe('Issue #24 Camera Oscura UI & Theme System', () => {
 
       // Open Settings modal and click Chiaro
       fireEvent.click(screen.getByRole('button', { name: 'Impostazioni' }));
-      expect(screen.getByText(/Attualmente chiaro/i)).toBeTruthy();
+      expect(screen.getByRole('button', { name: /Segui dispositivo/i }).getAttribute('aria-pressed')).toBe('true');
 
       const lightBtn = screen.getByRole('button', { name: /^Chiaro/i });
       fireEvent.click(lightBtn);
       expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
       expect(document.documentElement.dataset.theme).toBe('light');
+      expect(lightBtn.getAttribute('aria-pressed')).toBe('true');
 
       // External OS change must NOT erase explicit pinned 'light' preference
       act(() => {
@@ -112,7 +113,7 @@ describe('Issue #24 Camera Oscura UI & Theme System', () => {
       });
       expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
       expect(document.documentElement.dataset.theme).toBe('light');
-      expect(screen.getByText(/Attualmente scuro/i)).toBeTruthy();
+      expect(lightBtn.getAttribute('aria-pressed')).toBe('true');
 
       // Cross-tab storage event syncs theme
       act(() => {
@@ -139,7 +140,8 @@ describe('Issue #24 Camera Oscura UI & Theme System', () => {
 
     // Corners default to Uniforme -> switching to Singoli reveals 4 corner inputs
     expect(screen.queryByRole('textbox', { name: /Angolo in alto a sinistra/i })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Singoli' }));
+    const cornersGroup = screen.getByRole('group', { name: 'Modalità angoli smussati' });
+    fireEvent.click(within(cornersGroup).getByRole('button', { name: 'Singoli' }));
     expect(screen.getByRole('textbox', { name: /Angolo in alto a sinistra/i })).toBeTruthy();
 
     // Selecting Doppia border auto-promotes width from 0 to 3
@@ -163,9 +165,9 @@ describe('Issue #24 Camera Oscura UI & Theme System', () => {
 
     // Switch to Locandine and add 3 placeholders
     fireEvent.click(screen.getByRole('tab', { name: /Locandine/i }));
-    fireEvent.click(screen.getByRole('button', { name: /^Placeholder$/i }));
-    fireEvent.click(screen.getByRole('button', { name: /^Placeholder$/i }));
-    fireEvent.click(screen.getByRole('button', { name: /^Placeholder$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Aggiungi vuota$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Aggiungi vuota$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Aggiungi vuota$/i }));
 
     // In Impaginazione -> Manuale 2x2 has 2 rows and 1 empty slot
     fireEvent.click(screen.getByRole('button', { name: 'Manuale' }));
@@ -179,7 +181,7 @@ describe('Issue #24 Camera Oscura UI & Theme System', () => {
     expect(screen.getByText('Allinea ultima riga')).toBeTruthy();
 
     // Adding a 4th placeholder fills the 2x2 grid -> control hides
-    fireEvent.click(screen.getByRole('button', { name: /^Placeholder$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Aggiungi vuota$/i }));
     expect(screen.queryByText('Allinea ultima riga')).toBeNull();
   });
 

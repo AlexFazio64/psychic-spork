@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Download, EyeOff, Upload } from 'lucide-react';
+import { AlertTriangle, Download, EyeOff, Upload, X } from 'lucide-react';
 import {
   downloadExportBlob,
   exportCollageAsImage,
@@ -148,17 +148,23 @@ export function ExportModal({ open, onClose }: ExportModalProps) {
     >
       {open && (
         <div className="modal-inner">
-          <div className="modal-header">
+          <div className="modal-header" style={{ alignItems: 'center' }}>
             <h2>Esporta immagine</h2>
-            <button className="btn btn-ghost btn-sm" onClick={onClose}>
-              Chiudi
+            <button
+              type="button"
+              className="icon-btn bordered"
+              aria-label="Chiudi"
+              title="Chiudi"
+              onClick={onClose}
+            >
+              <X size={16} />
             </button>
           </div>
 
           <div className="modal-body scroller">
             <div className="notice info">
               <span>
-                Motore <strong>GPU Canvas 2D</strong> · Formato: <strong>{formatLabel}</strong>.
+                Motore <strong>Canvas 2D</strong> · Formato: <strong>{formatLabel}</strong>.
                 Risoluzione effettiva centrata:{' '}
                 <strong>
                   {outW} × {outH} px
@@ -279,7 +285,7 @@ export function ExportModal({ open, onClose }: ExportModalProps) {
                 disabled={checking || exporting}
                 onClick={() => void handleRunPreflight()}
               >
-                {checking ? 'Verifica immagini…' : 'Verifica CORS e qualità'}
+                {checking ? 'Verifica immagini…' : 'Verifica immagini e qualità'}
               </button>
             </div>
 

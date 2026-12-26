@@ -1,4 +1,4 @@
-import { Rotate3D, RotateCcw } from 'lucide-react';
+import { Info, Rotate3D } from 'lucide-react';
 import { CANVAS_PRESETS, type GridMetrics } from '../../domain/layout.ts';
 import { convertUnitValue } from '../../domain/styles.ts';
 import {
@@ -17,6 +17,7 @@ import {
 } from '../../domain/types.ts';
 import type { StudioAction } from '../../state/studioContext.tsx';
 import { NumericField, UnitSwitch } from '../NumericField.tsx';
+import { PerspectiveGizmo } from './PerspectiveGizmo.tsx';
 import { SpacingFourSidesInput } from './SpacingFourSidesInput.tsx';
 
 interface GridLayoutSectionProps {
@@ -28,6 +29,13 @@ interface GridLayoutSectionProps {
 }
 
 const ASPECT_CHIPS = ['2:3', '4:5', '1:1', '16:9'];
+
+const TRANSFORM_PRESET_LABELS: Record<string, string> = {
+  none: 'Frontale',
+  isometric: 'In prospettiva',
+  'tilt-left': 'Sinistra',
+  'tilt-right': 'Destra',
+};
 
 export function GridLayoutSection({
   grid,
@@ -49,15 +57,20 @@ export function GridLayoutSection({
       : 'Proporzioni locandina';
 
   const t: CanvasTransform = globalStyle.transform ?? DEFAULT_CANVAS_TRANSFORM;
+  const isAllZero = (t.rotateX ?? 0) === 0 && (t.rotateY ?? 0) === 0 && (t.rotateZ ?? 0) === 0 && (t.preset === 'none' || !t.axisX);
   const updateAxis = (patch: Partial<Pick<CanvasTransform, 'rotateX' | 'rotateY' | 'rotateZ'>>) => {
+    const nextX = patch.rotateX ?? t.rotateX ?? 0;
+    const nextY = patch.rotateY ?? t.rotateY ?? 0;
+    const nextZ = patch.rotateZ ?? t.rotateZ ?? 0;
+    const zero = nextX === 0 && nextY === 0 && nextZ === 0;
     dispatch({
       type: 'UPDATE_GLOBAL_STYLE',
       patch: {
         transform: {
-          preset: 'custom',
-          rotateX: patch.rotateX ?? t.rotateX ?? 0,
-          rotateY: patch.rotateY ?? t.rotateY ?? 0,
-          rotateZ: patch.rotateZ ?? t.rotateZ ?? 0,
+          preset: zero ? 'none' : 'custom',
+          rotateX: nextX,
+          rotateY: nextY,
+          rotateZ: nextZ,
         },
       },
     });
@@ -66,7 +79,7 @@ export function GridLayoutSection({
   return (
     <>
       <section className="inspector-section">
-        <h3 className="section-title">Formato tela</h3>
+        <h3 className="section-title">Formato Grid</h3>
 
         <div className="field">
           <span className="field-label">Disposizione</span>
@@ -94,7 +107,7 @@ export function GridLayoutSection({
           <div className="scope-bar" role="group" aria-label="Modalità dimensionamento">
             {(
               [
-                ['fixed-canvas', 'Tela fissa'],
+                ['fixed-canvas', 'Grid fissa'],
                 ['fixed-slot', 'Locandina fissa'],
               ] as Array<[SizingMode, string]>
             ).map(([val, label]) => (
@@ -113,11 +126,11 @@ export function GridLayoutSection({
         {grid.sizingMode === 'fixed-canvas' && (
           <div className="field">
             <span className="field-label">Adattamento</span>
-            <div className="scope-bar" role="group" aria-label="Adattamento locandine nella tela">
+            <div className="scope-bar" role="group" aria-label="Adattamento locandine nel Grid">
               {(
                 [
                   ['keep-ratio', 'Mantieni proporzioni'],
-                  ['fill', 'Riempi tela'],
+                  ['fill', 'Riempi Grid'],
                 ] as Array<[SlotFitMode, string]>
               ).map(([val, label]) => (
                 <button
@@ -146,7 +159,7 @@ export function GridLayoutSection({
         {metrics.overflowItems > 0 && (
           <div className="notice warn" style={{ fontSize: 11.5 }}>
             <span>
-              {metrics.overflowItems} locandina/e fuori dalla tela {metrics.cols}×{metrics.rows}.
+              {metrics.overflowItems} locandina/e fuori dal Grid {metrics.cols}×{metrics.rows}.
               Aumenta righe o colonne oppure passa ad Automatica.
             </span>
           </div>
@@ -158,7 +171,7 @@ export function GridLayoutSection({
               <span className="field-label">Modelli formato</span>
               <select
                 className="select"
-                aria-label="Modelli formato tela"
+                aria-label="Modelli formato Grid"
                 value=""
                 onChange={(e) => {
                   const preset = CANVAS_PRESETS.find((p) => p.label === e.target.value);
@@ -175,7 +188,7 @@ export function GridLayoutSection({
                 <option value="">Scegli un modello…</option>
                 {CANVAS_PRESETS.map((p) => (
                   <option key={p.label} value={p.label}>
-                    {p.label} — {p.width}×{p.height}
+                    {p.label} · {p.width}×{p.height}
                   </option>
                 ))}
               </select>
@@ -189,7 +202,7 @@ export function GridLayoutSection({
                 max={16384}
                 step={10}
                 unitSuffix="px"
-                ariaLabel="Larghezza tela"
+                ariaLabel="Larghezza Grid"
                 onCommit={(canvasWidth) =>
                   dispatch({ type: 'UPDATE_GRID', patch: { canvasWidth } })
                 }
@@ -201,7 +214,7 @@ export function GridLayoutSection({
                 max={16384}
                 step={10}
                 unitSuffix="px"
-                ariaLabel="Altezza tela"
+                ariaLabel="Altezza Grid"
                 onCommit={(canvasHeight) =>
                   dispatch({ type: 'UPDATE_GRID', patch: { canvasHeight } })
                 }
@@ -328,7 +341,7 @@ export function GridLayoutSection({
         )}
 
         {metrics.emptySlots > 0 && itemCount > 0 && !showLastRowAlign && (
-          <div className="stat-sub">Posti liberi nella tela: {metrics.emptySlots}</div>
+          <div className="stat-sub">Posti liberi nel Grid: {metrics.emptySlots}</div>
         )}
       </section>
 
@@ -344,19 +357,21 @@ export function GridLayoutSection({
               </span>
             </span>
             <div className="inline-row" style={{ gap: 4 }}>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                style={{ height: 22, padding: '0 6px', fontSize: 10.5 }}
-                onClick={() =>
-                  dispatch({
-                    type: 'UPDATE_GLOBAL_STYLE',
-                    patch: { gapY: globalStyle.gapX },
-                  })
-                }
-              >
-                Uniforma
-              </button>
+              {globalStyle.gapX !== globalStyle.gapY && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ height: 22, padding: '0 6px', fontSize: 10.5 }}
+                  onClick={() =>
+                    dispatch({
+                      type: 'UPDATE_GLOBAL_STYLE',
+                      patch: { gapY: globalStyle.gapX },
+                    })
+                  }
+                >
+                  Distribuisci
+                </button>
+              )}
               <UnitSwitch
                 unit={globalStyle.gapUnit}
                 ariaLabel="Unità spaziatura"
@@ -458,31 +473,34 @@ export function GridLayoutSection({
             <Rotate3D size={14} />
             <span>Prospettiva</span>
           </h3>
-          {globalStyle.transform && globalStyle.transform.preset !== 'none' && (
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() =>
-                dispatch({
-                  type: 'UPDATE_GLOBAL_STYLE',
-                  patch: { transform: { ...DEFAULT_CANVAS_TRANSFORM } },
-                })
-              }
-            >
-              <RotateCcw size={12} />
-              <span>Azzera</span>
-            </button>
-          )}
+          <span
+            title="Trascina sul gizmo per inclinare o ruotare a scatti di 5°"
+            aria-label="Informazioni prospettiva"
+            style={{ display: 'inline-flex', color: 'var(--text-secondary)', cursor: 'help' }}
+          >
+            <Info size={13} />
+          </span>
         </div>
 
         <div className="filter-chips" role="group" aria-label="Modelli prospettiva">
-          {CANVAS_TRANSFORM_PRESETS.map((p) => {
+          {CANVAS_TRANSFORM_PRESETS.filter((p) => p.id !== 'rotate-tilt').map((p) => {
             const activePreset = globalStyle.transform?.preset ?? 'none';
+            const isActive = p.id === 'none' ? isAllZero : activePreset === p.id;
+            const label = TRANSFORM_PRESET_LABELS[p.id] ?? p.label;
             return (
               <button
                 key={p.id}
                 type="button"
-                className={`chip-btn ${activePreset === p.id ? 'active' : ''}`}
+                className={`chip-btn ${isActive ? 'active' : ''}`}
+                style={
+                  isActive
+                    ? {
+                        background: 'var(--accent)',
+                        color: 'var(--accent-ink)',
+                        borderColor: 'var(--accent)',
+                      }
+                    : undefined
+                }
                 onClick={() =>
                   dispatch({
                     type: 'UPDATE_GLOBAL_STYLE',
@@ -490,56 +508,13 @@ export function GridLayoutSection({
                   })
                 }
               >
-                {p.label}
+                {label}
               </button>
             );
           })}
         </div>
 
-        <div className="field" style={{ gap: 8 }}>
-          <label className="field">
-            <span className="field-label">
-              <span>Inclinazione alto/basso</span>
-              <span className="field-range">{t.rotateX}°</span>
-            </span>
-            <input
-              type="range"
-              aria-label="Inclinazione alto/basso"
-              min={-70}
-              max={70}
-              value={t.rotateX}
-              onChange={(e) => updateAxis({ rotateX: Number(e.target.value) })}
-            />
-          </label>
-          <label className="field">
-            <span className="field-label">
-              <span>Inclinazione sinistra/destra</span>
-              <span className="field-range">{t.rotateY}°</span>
-            </span>
-            <input
-              type="range"
-              aria-label="Inclinazione sinistra/destra"
-              min={-70}
-              max={70}
-              value={t.rotateY}
-              onChange={(e) => updateAxis({ rotateY: Number(e.target.value) })}
-            />
-          </label>
-          <label className="field">
-            <span className="field-label">
-              <span>Rotazione</span>
-              <span className="field-range">{t.rotateZ}°</span>
-            </span>
-            <input
-              type="range"
-              aria-label="Rotazione tela"
-              min={-180}
-              max={180}
-              value={t.rotateZ}
-              onChange={(e) => updateAxis({ rotateZ: Number(e.target.value) })}
-            />
-          </label>
-        </div>
+        <PerspectiveGizmo transform={t} onUpdateAxis={updateAxis} />
       </section>
     </>
   );

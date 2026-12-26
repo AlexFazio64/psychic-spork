@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Database, ExternalLink, KeyRound, RefreshCw, Trash2 } from 'lucide-react';
+import { CheckCircle2, Database, ExternalLink, KeyRound, Trash2, X } from 'lucide-react';
 import {
   TMDB_API_SETTINGS_URL,
   TMDB_SIGNUP_URL,
@@ -34,7 +34,6 @@ export function SettingsModal({
   initialTab = 'api',
   onClose,
   themePreference = 'system',
-  systemTheme = 'dark',
   onThemePreferenceChange,
 }: SettingsModalProps) {
   const { state, updateSettings, notify, resetAllLocalData } = useStudio();
@@ -154,10 +153,16 @@ export function SettingsModal({
     >
       {open && (
         <div className="modal-inner">
-          <div className="modal-header">
+          <div className="modal-header" style={{ alignItems: 'center' }}>
             <h2>Impostazioni</h2>
-            <button className="btn btn-ghost btn-sm" onClick={onClose}>
-              Chiudi
+            <button
+              type="button"
+              className="icon-btn bordered"
+              aria-label="Chiudi"
+              title="Chiudi"
+              onClick={onClose}
+            >
+              <X size={16} />
             </button>
           </div>
 
@@ -183,24 +188,21 @@ export function SettingsModal({
 
           <div className="modal-body scroller">
             <section className="inspector-section" style={{ borderTop: 'none', paddingTop: 0 }}>
-              <h3 className="section-title">Aspetto interfaccia</h3>
+              <h3 className="section-title">Tema</h3>
               <div className="theme-choice-group" role="group" aria-label="Tema interfaccia">
                 {(
                   [
                     {
                       value: 'system' as ThemePreference,
                       title: 'Segui dispositivo',
-                      sub: `Attualmente ${systemTheme === 'dark' ? 'scuro' : 'chiaro'}`,
                     },
                     {
                       value: 'dark' as ThemePreference,
                       title: 'Scuro',
-                      sub: 'Camera oscura',
                     },
                     {
                       value: 'light' as ThemePreference,
                       title: 'Chiaro',
-                      sub: 'Tavolo luminoso',
                     },
                   ]
                 ).map((opt) => (
@@ -212,7 +214,6 @@ export function SettingsModal({
                     onClick={() => onThemePreferenceChange?.(opt.value)}
                   >
                     <span className="theme-choice-title">{opt.title}</span>
-                    <span className="theme-choice-sub">{opt.sub}</span>
                   </button>
                 ))}
               </div>
@@ -364,16 +365,9 @@ export function SettingsModal({
                 <div className="inline-row" style={{ justifyContent: 'space-between' }}>
                   <span className="stat-sub">
                     {stats?.browserQuotaBytes
-                      ? `Quota browser: ${formatBytes(stats.browserUsageBytes ?? 0)} / ${formatBytes(stats.browserQuotaBytes)}`
+                      ? `Spazio del sito: ${formatBytes(stats.browserUsageBytes ?? 0)} su ${formatBytes(stats.browserQuotaBytes)}`
                       : 'Riepilogo spazio locale'}
                   </span>
-                  <button
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => void refreshStats()}
-                  >
-                    <RefreshCw size={12} />
-                    <span>Aggiorna</span>
-                  </button>
                 </div>
 
                 <div className="stats-grid">
@@ -403,7 +397,7 @@ export function SettingsModal({
                   <h3 className="section-title">Pulizia memoria</h3>
                   <div className="inline-row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
                     <div>
-                      <div style={{ fontWeight: 500 }}>Svuota cache API e anteprime</div>
+                      <div style={{ fontWeight: 500 }}>Cache ricerche e anteprime</div>
                       <div className="stat-sub">
                         Mantiene intatti progetti, upload locali e chiave BYOK.
                       </div>
@@ -414,7 +408,7 @@ export function SettingsModal({
                       onClick={() => void handleClearCache()}
                     >
                       <Trash2 size={13} />
-                      <span>Svuota cache</span>
+                      <span>Svuota</span>
                     </button>
                   </div>
 
@@ -430,21 +424,27 @@ export function SettingsModal({
                       disabled={busyCache}
                       onClick={() => void handlePruneOrphans()}
                     >
-                      Pulisci orfani
+                      <Trash2 size={13} />
+                      <span>Svuota</span>
                     </button>
                   </div>
-                </section>
 
-                <section className="section">
-                  <h3 className="section-title">Ripristina tutto</h3>
-                  <button
-                    className="btn btn-danger"
-                    disabled={busyCache}
-                    onClick={() => void handleFullReset()}
-                  >
-                    <Trash2 size={13} />
-                    <span>Reset completo dati locali</span>
-                  </button>
+                  <div className="inline-row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', paddingTop: 6, borderTop: '1px solid var(--border-subtle)' }}>
+                    <div>
+                      <div style={{ fontWeight: 500 }}>Ripristina tutto</div>
+                      <div className="stat-sub">
+                        Elimina progetti, cache, upload e chiave TMDB da questo browser.
+                      </div>
+                    </div>
+                    <button
+                      className="btn btn-danger"
+                      disabled={busyCache}
+                      onClick={() => void handleFullReset()}
+                    >
+                      <Trash2 size={13} />
+                      <span>Reset completo</span>
+                    </button>
+                  </div>
                 </section>
               </>
             )}

@@ -25,6 +25,23 @@ const POSITION_LABELS: Record<string, string> = {
   'right bottom': 'In basso a destra',
 };
 
+const POSITION_ALIASES: Record<string, string> = {
+  '0% 0%': 'left top',
+  '50% 0%': 'center top',
+  '100% 0%': 'right top',
+  '0% 50%': 'left center',
+  '50% 50%': 'center center',
+  '100% 50%': 'right center',
+  '0% 100%': 'left bottom',
+  '50% 100%': 'center bottom',
+  '100% 100%': 'right bottom',
+};
+
+function normalizeObjectPosition(pos: string): string {
+  const key = pos.trim().toLowerCase().replace(/\s+/g, ' ');
+  return POSITION_ALIASES[key] ?? key;
+}
+
 interface FramingSectionProps {
   effectiveScope: 'global' | 'slot';
   selectedSlot: SlotItem | null;
@@ -45,6 +62,7 @@ export function FramingSection({
   dispatch,
 }: FramingSectionProps) {
   const isStretched = activeFit === 'fill';
+  const normalizedPos = normalizeObjectPosition(activePos);
 
   return (
     <section className="inspector-section">
@@ -84,25 +102,25 @@ export function FramingSection({
 
       <div className="inline-row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
         <div className="field" style={{ flex: 1 }}>
-          <span className="field-label">Punto di attenzione</span>
+          <span className="field-label">Allineamento</span>
           {isStretched ? (
-            <p className="field-hint" style={{ margin: 0 }}>
+            <p className="field-hint">
               Non attivo con Allunga.
             </p>
           ) : (
-            <p className="field-hint" style={{ margin: 0 }}>
-              {POSITION_LABELS[activePos] ?? activePos}
+            <p className="field-hint">
+              {POSITION_LABELS[normalizedPos] ?? normalizedPos}
             </p>
           )}
         </div>
 
-        <div className="pos-grid" role="group" aria-label="Punto di attenzione immagine">
+        <div className="pos-grid" role="group" aria-label="Allineamento immagine">
           {POSITIONS.map((pos) => (
             <button
               key={pos}
               type="button"
               disabled={isStretched}
-              className={`pos-cell ${activePos === pos ? 'active' : ''}`}
+              className={`pos-cell ${normalizedPos === pos ? 'active' : ''}`}
               title={POSITION_LABELS[pos] ?? pos}
               aria-label={POSITION_LABELS[pos] ?? pos}
               onClick={() => {

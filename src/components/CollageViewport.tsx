@@ -621,8 +621,8 @@ export function CollageViewport({
             <Clapperboard size={34} color="var(--accent)" />
             <h2>Componi il tuo collage di locandine</h2>
             <p>
-              Cerca i film tramite TMDB (con chiave API BYOK), incolla una lista batch da confermare o
-              skippare riga per riga, oppure carica direttamente immagini locali e URL pubblici.
+              Cerca i film tramite TMDB (con chiave API personale), incolla una lista da confermare o
+              saltare riga per riga, oppure carica direttamente immagini locali e link pubblici.
             </p>
             <div className="inline-row" style={{ flexWrap: 'wrap', justifyContent: 'center' }}>
               <button className="btn btn-primary" onClick={onJumpToSearch}>
@@ -644,7 +644,7 @@ export function CollageViewport({
         ) : (
           <>
             {/* Floating HUD overlay — zero fixed vertical bar wasted */}
-            <div className="stage-hud" role="region" aria-label="Controlli vista tela">
+            <div className="stage-hud" role="region" aria-label="Controlli vista Grid">
               <div className="stage-hud-left">
                 <span className="stage-hud-info">
                   {metrics.canvasWidth}×{metrics.canvasHeight} · {metrics.cols}×{metrics.rows}
@@ -676,7 +676,7 @@ export function CollageViewport({
                 <button
                   type="button"
                   className="hud-btn"
-                  title="Adatta la tela allo schermo"
+                  title="Adatta la Grid allo schermo"
                   aria-label="Adatta allo schermo"
                   onClick={fitAndCenter}
                 >
@@ -744,12 +744,30 @@ export function CollageViewport({
       </div>
 
       {selectedSlot && !isFullscreen && (
-        <div className="mobile-slot-bar" aria-label="Azioni rapide locandina selezionata">
-          <span className="mobile-slot-title">{selectedLabel}</span>
+        <div
+          className="mobile-slot-bar"
+          aria-label="Azioni rapide locandina selezionata"
+          style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}
+        >
+          <div className="inline-row" style={{ justifyContent: 'space-between', gap: 8 }}>
+            <span className="mobile-slot-title" style={{ flex: 1, minWidth: 0 }}>
+              {selectedLabel}
+            </span>
+            <button
+              type="button"
+              className="icon-btn bordered"
+              title="Deseleziona locandina"
+              aria-label="Deseleziona locandina"
+              onClick={() => dispatch({ type: 'SELECT_SLOT', slotId: null })}
+            >
+              <X size={16} />
+            </button>
+          </div>
           <div className="inline-row" style={{ gap: 6 }}>
             <button
               type="button"
               className="btn btn-sm"
+              style={{ flex: 1 }}
               onClick={() =>
                 openImagePickerForSlot(
                   selectedSlot.slotId,
@@ -762,9 +780,14 @@ export function CollageViewport({
               }
             >
               <ImageIcon size={14} />
-              <span>Locandina</span>
+              <span>Cambia</span>
             </button>
-            <button type="button" className="btn btn-sm" onClick={onInspectSelectedSlot}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ flex: 1 }}
+              onClick={onInspectSelectedSlot}
+            >
               <Paintbrush size={14} />
               <span>Aspetto</span>
             </button>
@@ -776,15 +799,6 @@ export function CollageViewport({
               onClick={() => dispatch({ type: 'REMOVE_SLOT', slotId: selectedSlot.slotId })}
             >
               <Trash2 size={15} />
-            </button>
-            <button
-              type="button"
-              className="icon-btn"
-              title="Deseleziona locandina"
-              aria-label="Deseleziona locandina"
-              onClick={() => dispatch({ type: 'SELECT_SLOT', slotId: null })}
-            >
-              <X size={16} />
             </button>
           </div>
         </div>

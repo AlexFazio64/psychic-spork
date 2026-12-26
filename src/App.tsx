@@ -141,12 +141,7 @@ function StudioShell() {
         >
           <span className="mobile-nav-icon">
             <Layers size={18} />
-            {state.project.items.length > 0 && (
-              <span className={`mobile-nav-badge ${hasBatchAttention ? 'warn' : ''}`}>
-                {state.project.items.length}
-              </span>
-            )}
-            {state.project.items.length === 0 && hasBatchAttention && (
+            {hasBatchAttention && (
               <span className="mobile-nav-badge warn">
                 {batchCounts.pending + batchCounts.skipped}
               </span>
@@ -162,7 +157,7 @@ function StudioShell() {
           onClick={() => setMobilePane('preview')}
         >
           <LayoutGrid size={18} />
-          <span>Tela</span>
+          <span>Grid</span>
         </button>
 
         <button

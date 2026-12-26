@@ -5,6 +5,7 @@ import {
   type DominantColor,
 } from '../domain/colorSort.ts';
 import type { DominantColorAlgorithm } from '../domain/types.ts';
+import { setCachedImageBlob } from '../storage/indexedDb.ts';
 
 export type ImageWorkerRequest =
   | {
@@ -194,6 +195,10 @@ async function handleDecodeImage(
   }
 
   const blob = await fetchImageBlobWithCorsRetry(req.src, req.useCrossOrigin !== false);
+  const isRemote = !req.src.startsWith('blob:') && !req.src.startsWith('data:');
+  if (isRemote && blob.size > 0 && blob.size <= 2 * 1024 * 1024) {
+    void setCachedImageBlob(req.src, blob, 7);
+  }
 
   let bitmap = await createImageBitmap(blob);
   if (req.maxWidth && req.maxWidth > 0 && bitmap.width > req.maxWidth * 1.15) {

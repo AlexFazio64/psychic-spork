@@ -441,7 +441,7 @@ export function createDefaultGlobalStyle(): GlobalStyle {
     shadow: 'soft',
     opacity: 1,
     objectFit: 'cover',
-    objectPosition: '50% 50%',
+    objectPosition: 'center center',
     caption: createDefaultCaptionStyle(),
     yearBadge: createDefaultYearBadgeStyle(),
     customCss: '',

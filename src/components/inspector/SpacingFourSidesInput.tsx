@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import type { BorderRadius, BoxSpacing, SizeUnit } from '../../domain/types.ts';
 import { NumericInput, UnitSwitch } from '../NumericField.tsx';
 
@@ -29,6 +30,10 @@ function CornerIcon({ corner }: { corner: keyof BorderRadius }) {
       <path d={paths[corner]} stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" />
     </svg>
   );
+}
+
+function areSidesEqual(v: BoxSpacing): boolean {
+  return v.top === v.right && v.top === v.bottom && v.top === v.left;
 }
 
 const SIDE_META: Array<{ key: keyof BoxSpacing; label: string }> = [
@@ -71,8 +76,19 @@ export function SpacingFourSidesInput({
   onChangeUnit,
 }: SpacingFourSidesInputProps) {
   const max = unit === 'pct' ? maxPct : maxPx;
+  const allEqual = areSidesEqual(values);
+  const [mode, setMode] = useState<'uniform' | 'individual'>(() =>
+    allEqual ? 'uniform' : 'individual',
+  );
+
+  useEffect(() => {
+    if (!allEqual) {
+      setMode('individual');
+    }
+  }, [allEqual]);
+
   return (
-    <div className="field">
+    <div className="field" style={{ gap: 8 }}>
       <div className="field-label">
         <span className="field-label-text">
           <span>{label}</span>
@@ -82,37 +98,95 @@ export function SpacingFourSidesInput({
           </span>
         </span>
         <div className="inline-row" style={{ gap: 4 }}>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            style={{ height: 22, padding: '0 6px', fontSize: 10.5 }}
-            onClick={onUniform}
-          >
-            Uniforma
-          </button>
+          {!allEqual && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              style={{ height: 22, padding: '0 6px', fontSize: 10.5 }}
+              onClick={onUniform}
+            >
+              Distribuisci
+            </button>
+          )}
           <UnitSwitch unit={unit} ariaLabel={unitAriaLabel} onChange={onChangeUnit} />
         </div>
       </div>
 
-      <div className="side-box-grid">
-        {SIDE_META.map(({ key, label: sideLabel }) => (
-          <div key={key} className="side-box-item">
-            <span className="side-box-icon" title={sideLabel}>
-              <SideIcon side={key} />
-            </span>
-            <NumericInput
-              value={values[key]}
-              min={0}
-              max={max}
-              step={unit === 'pct' ? 0.5 : 1}
-              allowFloat={unit === 'pct'}
-              title={sideLabel}
-              ariaLabel={`${ariaPrefix} ${sideLabel.toLowerCase()}`}
-              onCommit={(val) => onChangeSide(key, val)}
-            />
-          </div>
-        ))}
+      <div className="scope-bar" role="group" aria-label={`Modalità ${label.toLowerCase()}`}>
+        <button
+          type="button"
+          className={`scope-btn ${mode === 'uniform' ? 'active' : ''}`}
+          onClick={() => {
+            setMode('uniform');
+            if (!allEqual) onUniform();
+          }}
+        >
+          Uniforme
+        </button>
+        <button
+          type="button"
+          className={`scope-btn ${mode === 'individual' ? 'active' : ''}`}
+          onClick={() => setMode('individual')}
+        >
+          Singoli
+        </button>
       </div>
+
+      {mode === 'uniform' ? (
+        <div className="inline-row" style={{ gap: 8 }}>
+          <input
+            style={{ flex: 1, minWidth: 0 }}
+            type="range"
+            aria-label={`${ariaPrefix} uniforme`}
+            min={0}
+            max={unit === 'pct' ? Math.min(25, max) : Math.min(120, max)}
+            step={unit === 'pct' ? 0.5 : 1}
+            value={Math.min(unit === 'pct' ? Math.min(25, max) : Math.min(120, max), values.top)}
+            onChange={(e) => {
+              const val = Number(e.target.value);
+              onChangeSide('top', val);
+              onChangeSide('right', val);
+              onChangeSide('bottom', val);
+              onChangeSide('left', val);
+            }}
+          />
+          <NumericInput
+            style={{ width: 74, flexShrink: 0 }}
+            value={values.top}
+            min={0}
+            max={max}
+            step={unit === 'pct' ? 0.5 : 1}
+            allowFloat={unit === 'pct'}
+            ariaLabel={`Valore ${ariaPrefix.toLowerCase()} uniforme`}
+            onCommit={(val) => {
+              onChangeSide('top', val);
+              onChangeSide('right', val);
+              onChangeSide('bottom', val);
+              onChangeSide('left', val);
+            }}
+          />
+        </div>
+      ) : (
+        <div className="side-box-grid">
+          {SIDE_META.map(({ key, label: sideLabel }) => (
+            <div key={key} className="side-box-item">
+              <span className="side-box-icon" title={sideLabel}>
+                <SideIcon side={key} />
+              </span>
+              <NumericInput
+                value={values[key]}
+                min={0}
+                max={max}
+                step={unit === 'pct' ? 0.5 : 1}
+                allowFloat={unit === 'pct'}
+                title={sideLabel}
+                ariaLabel={`${ariaPrefix} ${sideLabel.toLowerCase()}`}
+                onCommit={(val) => onChangeSide(key, val)}
+              />
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

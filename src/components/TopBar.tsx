@@ -203,15 +203,13 @@ export function TopBar({
             {!hasApiKey && <span className="status-dot" title="Chiave TMDB non ancora inserita" />}
           </button>
 
-          <button
-            type="button"
-            className="mobile-project-trigger"
-            onClick={openDrawer}
-            aria-label={`Raccolta attiva: ${state.project.name}. Tocca per aprire il menu.`}
-          >
-            <span className="mobile-project-name">{state.project.name}</span>
-            <span className="mobile-project-count">{state.project.items.length}</span>
-          </button>
+          <div className="brand mobile-brand-center">
+            <BrandLogo size={24} />
+            <span className="brand-title">
+              <span className="brand-word-serif">Poster</span>
+              <span className="brand-word-sans">Grid</span>
+            </span>
+          </div>
 
           <button
             type="button"
@@ -337,7 +335,7 @@ export function TopBar({
         </div>
 
         <div className="topbar-center">
-          <span className="resolution-chip" title="Dimensioni finali della tela">
+          <span className="resolution-chip" title="Dimensioni finali della Grid">
             {metrics.canvasWidth} × {metrics.canvasHeight} px · {metrics.cols}×{metrics.rows}
           </span>
 
@@ -366,7 +364,7 @@ export function TopBar({
             <button
               type="button"
               className="icon-btn"
-              title="Adatta la tela allo schermo"
+              title="Adatta la Grid allo schermo"
               aria-label="Adatta"
               onClick={() => dispatch({ type: 'SET_ZOOM', zoom: 0 })}
             >
@@ -402,11 +400,13 @@ export function TopBar({
             type="button"
             className="btn topbar-json-btn"
             onClick={() => void openJsonDialog()}
-            title="Salva o importa raccolta (.json)"
-            aria-label="Salva o importa raccolta JSON"
+            title="Importa o esporta raccolta (.json)"
+            aria-label="Importa o esporta raccolta JSON"
+            style={{ gap: 6, paddingLeft: 10, paddingRight: 10 }}
           >
-            <FileJson size={14} />
-            <span>JSON</span>
+            <Upload size={14} />
+            <span aria-hidden="true" style={{ opacity: 0.45, lineHeight: 1 }}>|</span>
+            <Download size={14} />
           </button>
 
           <button
@@ -416,7 +416,7 @@ export function TopBar({
             title={hasApiKey ? 'Impostazioni e tema' : 'Configura chiave TMDB o tema'}
             aria-label="Impostazioni"
           >
-            <Settings size={15} />
+            <Settings size={17} />
             {!hasApiKey && <span className="status-dot" title="Chiave TMDB non ancora inserita" />}
           </button>
 
@@ -608,8 +608,14 @@ export function TopBar({
           <div className="modal-inner">
             <div className="modal-header">
               <h2>Archivio raccolta (.json)</h2>
-              <button className="btn btn-ghost btn-sm" onClick={closeJsonDialog}>
-                Chiudi
+              <button
+                type="button"
+                className="icon-btn bordered"
+                aria-label="Chiudi"
+                title="Chiudi"
+                onClick={closeJsonDialog}
+              >
+                <X size={16} />
               </button>
             </div>
             <div className="modal-body scroller">

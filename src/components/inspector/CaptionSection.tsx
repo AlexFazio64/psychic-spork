@@ -32,7 +32,7 @@ export function CaptionSection({
 }: CaptionSectionProps) {
   return (
 <section className="inspector-section">
-  <h3 className="section-title">Didascalia</h3>
+  <h3 className="section-title">Titolo</h3>
   <label className="check-row">
     <input
       type="checkbox"
@@ -53,34 +53,11 @@ export function CaptionSection({
         }
       }}
     />
-    <span>Mostra didascalia</span>
+    <span>Mostra titolo</span>
   </label>
 
   {activeCaption.enabled && (
     <>
-      <label className="check-row">
-        <input
-          type="checkbox"
-          checked={activeCaption.showYear}
-          onChange={(e) => {
-            const patch: Partial<CaptionStyle> = { showYear: e.target.checked };
-            if (effectiveScope === 'slot' && selectedSlot) {
-              dispatch({
-                type: 'UPDATE_SLOT_OVERRIDE',
-                slotId: selectedSlot.slotId,
-                patch: { caption: patch },
-              });
-            } else {
-              dispatch({
-                type: 'UPDATE_GLOBAL_STYLE',
-                patch: { caption: { ...globalStyle.caption, ...patch } },
-              });
-            }
-          }}
-        />
-        <span>Aggiungi anno di uscita</span>
-      </label>
-
       {effectiveScope === 'slot' && selectedSlot && (
         <label className="field">
           <span className="field-label">Testo personalizzato</span>
@@ -101,7 +78,7 @@ export function CaptionSection({
 
       <div className="field">
         <span className="field-label">Posizione</span>
-        <div className="scope-bar" role="group" aria-label="Collocazione didascalia">
+        <div className="scope-bar" role="group" aria-label="Collocazione titolo">
           <button
             type="button"
             className={`scope-btn ${activeCaption.placement === 'inside' ? 'active' : ''}`}
@@ -121,7 +98,7 @@ export function CaptionSection({
               }
             }}
           >
-            Interno (sopra poster)
+            Interno (sopra locandina)
           </button>
           <button
             type="button"
@@ -142,7 +119,7 @@ export function CaptionSection({
               }
             }}
           >
-            Esterno (fuori slot)
+            Esterno (fuori locandina)
           </button>
         </div>
       </div>

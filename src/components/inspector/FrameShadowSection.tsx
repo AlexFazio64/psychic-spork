@@ -173,11 +173,11 @@ export function FrameShadowSection({
               }
             }}
           >
-            <option value="none">Nessuna</option>
-            <option value="solid">Continua</option>
-            <option value="dashed">Tratteggiata</option>
-            <option value="dotted">Punteggiata</option>
-            <option value="double">Doppia</option>
+            <option value="none">Nessuno</option>
+            <option value="solid">Continuo</option>
+            <option value="dashed">Tratteggiato</option>
+            <option value="dotted">Punteggiato</option>
+            <option value="double">Doppio</option>
           </select>
         </label>
       </div>

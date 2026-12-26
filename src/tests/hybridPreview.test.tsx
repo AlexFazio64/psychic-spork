@@ -366,15 +366,15 @@ describe('hybridPreview (#43)', () => {
     const { container } = render(<App />);
 
     // Add one slot so stage HUD and preview engine mount
-    fireEvent.click(screen.getByRole('button', { name: /^Dal computer$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Dal dispositivo$/i }));
     fireEvent.click(screen.getByRole('button', { name: /Chiudi/i }));
 
     expect(container.querySelector('[data-render-engine="canvas2d"]')).not.toBeNull();
     expect(container.querySelector('[data-engine-badge="gpu"]')).toBeNull();
     expect(screen.queryByRole('tab', { name: /^CSS$/i })).toBeNull();
 
-    // Activate Prospettiva preset -> remains on Canvas 2D (zero DOM fallback)
-    const isoBtn = screen.getByRole('button', { name: 'Prospettiva' });
+    // Activate In prospettiva preset -> remains on Canvas 2D (zero DOM fallback)
+    const isoBtn = screen.getByRole('button', { name: 'In prospettiva' });
     fireEvent.click(isoBtn);
     expect(isoBtn.classList.contains('active')).toBe(true);
     expect(container.querySelector('[data-render-engine="canvas2d"]')).not.toBeNull();

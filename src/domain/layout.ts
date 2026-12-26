@@ -336,9 +336,11 @@ export function computeLastRowOffsetPx(
 
 export const CANVAS_PRESETS: Array<{ label: string; width: number; height: number; ratio: string }> = [
   { label: 'Orizzontale 4K (16:9)', width: 3840, height: 2160, ratio: '16:9' },
-  { label: 'Schermo HD (16:9)', width: 1920, height: 1080, ratio: '16:9' },
-  { label: 'Quadrata 2K (1:1)', width: 2048, height: 2048, ratio: '1:1' },
+  { label: 'Schermo Full HD (16:9)', width: 1920, height: 1080, ratio: '16:9' },
+  { label: 'CinemaScope (2.39:1)', width: 3840, height: 1607, ratio: '2.39:1' },
+  { label: 'Quadrato (1:1)', width: 2048, height: 2048, ratio: '1:1' },
+  { label: 'Post (4:5)', width: 1080, height: 1350, ratio: '4:5' },
   { label: 'Verticale (9:16)', width: 1080, height: 1920, ratio: '9:16' },
   { label: 'Stampa A4', width: 2480, height: 3508, ratio: '210:297' },
-  { label: 'Locandina (2:3)', width: 2000, height: 3000, ratio: '2:3' },
+  { label: 'Poster (2:3)', width: 2000, height: 3000, ratio: '2:3' },
 ];

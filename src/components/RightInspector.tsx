@@ -175,7 +175,7 @@ export function RightInspector({ jumpRequest }: RightInspectorProps) {
                 className={`scope-btn ${effectiveScope === 'global' ? 'active' : ''}`}
                 onClick={() => setScope('global')}
               >
-                Tutta la tela
+                Tutto il Grid
               </button>
               <button
                 type="button"

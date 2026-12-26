@@ -30,9 +30,9 @@
   --co-danger-light: #b8332c;
   --co-danger-soft-light: rgba(184, 51, 44, 0.10);
   --co-danger-ink-light: #89221d;
-  --co-info-light: #2d5d8c;
-  --co-info-soft-light: rgba(45, 93, 140, 0.10);
-  --co-info-ink-light: #1f4468;
+  --co-info-light: #6b6058;
+  --co-info-soft-light: rgba(107, 96, 88, 0.11);
+  --co-info-ink-light: #3f3833;
 
   --co-checker-a-light: #e8e2da;
   --co-checker-b-light: #f6f2ec;
@@ -140,6 +140,8 @@
   --font-serif: 'Newsreader', 'Iowan Old Style', Georgia, serif;
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-display-serif: 'Instrument Serif', 'Newsreader', Georgia, serif;
+  --font-display-sans: 'Inter Tight', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 
   /* Strict 3-step corner radius scale (2 / 4 / 8 px) */
   --radius-xs: 2px;

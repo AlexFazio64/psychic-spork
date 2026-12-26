@@ -1,3 +1,4 @@
+import { RotateCw } from 'lucide-react';
 import { GOOGLE_FONT_GROUPS } from '../../domain/fonts.ts';
 import type { GridMetrics } from '../../domain/layout.ts';
 import { convertUnitValue } from '../../domain/styles.ts';
@@ -31,8 +32,8 @@ export function YearBadgeSection({
 }: YearBadgeSectionProps) {
   return (
 <section className="inspector-section">
-  <h3 className="section-title">Timbro anno</h3>
-  <div className="scope-bar" role="group" aria-label="Modalità anno di uscita">
+  <h3 className="section-title">Anno</h3>
+  <div className="scope-bar cols-3" role="group" aria-label="Modalità anno di uscita">
     <button
       type="button"
       className={`scope-btn ${yearMode === 'hidden' ? 'active' : ''}`}
@@ -51,7 +52,7 @@ export function YearBadgeSection({
         updateYearBadge({ enabled: false });
       }}
     >
-      Nella didascalia
+      Nel titolo
     </button>
     <button
       type="button"
@@ -67,26 +68,44 @@ export function YearBadgeSection({
 
   {yearMode === 'inline' && !activeCaption.enabled && (
     <div className="notice info" style={{ fontSize: 11.5, alignItems: 'center', justifyContent: 'space-between' }}>
-      <span>La didascalia è disattivata.</span>
+      <span>Il titolo è disattivato.</span>
       <button
         type="button"
         className="btn btn-sm"
         onClick={() => updateCaptionPatch({ enabled: true })}
       >
-        Attiva didascalia
+        Attiva titolo
       </button>
     </div>
   )}
 
   {yearMode === 'badge' && (
     <>
-      <div className="field">
-        <span className="field-label">Formato</span>
-        <div className="filter-chips" role="group" aria-label="Formato anno badge">
+      <div className="field" style={{ gap: 6 }}>
+        <div className="inline-row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+          <span className="field-label" style={{ margin: 0 }}>Formato</span>
+          <label className="check-inline" style={{ fontSize: 11.5 }}>
+            <input
+              type="checkbox"
+              checked={activeYearBadge.parentheses}
+              onChange={(e) => updateYearBadge({ parentheses: e.target.checked })}
+            />
+            <span>Parentesi</span>
+          </label>
+        </div>
+        <div
+          role="group"
+          aria-label="Formato anno badge"
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+            gap: 6,
+          }}
+        >
           {(
             [
               ['YYYY', '1994'],
-              ['YY_SPLIT', '19 / 94'],
+              ['YY_SPLIT', 'split'],
               ['YY', '94'],
             ] as Array<[YearBadgeFormat, string]>
           ).map(([val, label]) => (
@@ -94,68 +113,86 @@ export function YearBadgeSection({
               key={val}
               type="button"
               className={`chip-btn ${activeYearBadge.format === val ? 'active' : ''}`}
+              style={{
+                height: 40,
+                display: 'inline-flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                lineHeight: 1.05,
+                padding: '0 4px',
+              }}
               onClick={() => updateYearBadge({ format: val })}
             >
-              {label}
+              {label === 'split' ? (
+                <>
+                  <span>19</span>
+                  <span>94</span>
+                </>
+              ) : (
+                label
+              )}
             </button>
           ))}
           <button
             type="button"
             className={`chip-btn ${activeYearBadge.rotation === 90 ? 'active' : ''}`}
             aria-pressed={activeYearBadge.rotation === 90}
+            aria-label="Ruota di 90 gradi"
+            title="Ruota di 90°"
+            style={{
+              height: 40,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: 0,
+            }}
             onClick={() =>
               updateYearBadge({ rotation: activeYearBadge.rotation === 90 ? 0 : 90 })
             }
           >
-            90°
+            <RotateCw size={15} />
           </button>
         </div>
       </div>
 
-      <label className="check-row">
-        <input
-          type="checkbox"
-          checked={activeYearBadge.parentheses}
-          onChange={(e) => updateYearBadge({ parentheses: e.target.checked })}
-        />
-        <span>Mostra parentesi (es. (1995))</span>
-      </label>
-
-      <div className="field">
+      <div className="field" style={{ gap: 6 }}>
         <span className="field-label">Posizione</span>
-        <div className="pos-grid" role="group" aria-label="Posizione badge anno">
-          {(
-            [
-              ['top-left', '↖'],
-              ['top-center', '↑'],
-              ['top-right', '↗'],
-              ['center-left', '←'],
-              ['center', '•'],
-              ['center-right', '→'],
-              ['bottom-left', '↙'],
-              ['bottom-center', '↓'],
-              ['bottom-right', '↘'],
-            ] as Array<[YearBadgePosition, string]>
-          ).map(([pos, glyph]) => (
-            <button
-              key={pos}
-              type="button"
-              className={`pos-cell ${activeYearBadge.position === pos ? 'active' : ''}`}
-              aria-label={`Posizione badge ${pos}`}
-              onClick={() => updateYearBadge({ position: pos })}
-            >
-              <span className="visually-hidden" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)' }}>{glyph}</span>
-            </button>
-          ))}
+        <div className="inline-row" style={{ alignItems: 'center', gap: 10 }}>
+          <div className="pos-grid" role="group" aria-label="Posizione badge anno">
+            {(
+              [
+                ['top-left', '↖'],
+                ['top-center', '↑'],
+                ['top-right', '↗'],
+                ['center-left', '←'],
+                ['center', '•'],
+                ['center-right', '→'],
+                ['bottom-left', '↙'],
+                ['bottom-center', '↓'],
+                ['bottom-right', '↘'],
+              ] as Array<[YearBadgePosition, string]>
+            ).map(([pos, glyph]) => (
+              <button
+                key={pos}
+                type="button"
+                className={`pos-cell ${activeYearBadge.position === pos ? 'active' : ''}`}
+                aria-label={`Posizione badge ${pos}`}
+                onClick={() => updateYearBadge({ position: pos })}
+              >
+                <span className="visually-hidden" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)' }}>{glyph}</span>
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className={`chip-btn ${activeYearBadge.position === 'full-slot' ? 'active' : ''}`}
+            style={{ flex: 1, minHeight: 36 }}
+            onClick={() => updateYearBadge({ position: 'full-slot' })}
+          >
+            A tutta locandina
+          </button>
         </div>
-        <button
-          type="button"
-          className={`chip-btn ${activeYearBadge.position === 'full-slot' ? 'active' : ''}`}
-          style={{ width: '100%', marginTop: 4 }}
-          onClick={() => updateYearBadge({ position: 'full-slot' })}
-        >
-          A tutta locandina
-        </button>
       </div>
 
       <div className="row-2">

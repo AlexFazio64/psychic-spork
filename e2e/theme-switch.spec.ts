@@ -8,8 +8,8 @@ test.describe('theme switch & Camera Oscura UI (#24)', () => {
     await page.goto('./');
 
     // Mixed Serif + Sans wordmark
-    await expect(page.locator('.brand-word-serif')).toHaveText('Poster');
-    await expect(page.locator('.brand-word-sans')).toHaveText('Grid');
+    await expect(page.locator('h1 .brand-word-serif')).toHaveText('Poster');
+    await expect(page.locator('h1 .brand-word-sans')).toHaveText('Grid');
 
     // Open Impostazioni -> Chiaro (tavolo luminoso #eae5de)
     await page.getByRole('button', { name: 'Impostazioni' }).click();

@@ -27,7 +27,7 @@ describe('Issues #16–#19 UI integration', () => {
     const { container } = render(<App />);
 
     // Add one slot so the collage stage mounts
-    fireEvent.click(screen.getByRole('button', { name: /^Dal computer$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Dal dispositivo$/i }));
     fireEvent.click(screen.getByRole('button', { name: /Chiudi/i }));
 
     const collageRoot = container.querySelector('.collage-root');
@@ -54,8 +54,8 @@ describe('Issues #16–#19 UI integration', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Locandine/i }));
 
     // Add two placeholder slots
-    fireEvent.click(screen.getByRole('button', { name: /^Placeholder$/i }));
-    fireEvent.click(screen.getByRole('button', { name: /^Placeholder$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Aggiungi vuota$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Aggiungi vuota$/i }));
 
     // Open Filtri modal (#31)
     fireEvent.click(screen.getByRole('button', { name: /Filtri/i }));
@@ -64,15 +64,15 @@ describe('Issues #16–#19 UI integration', () => {
     const filterInput = screen.getByRole('searchbox', { name: /Filtra slot per titolo/i });
     fireEvent.change(filterInput, { target: { value: '#1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Applica' }));
-    expect(screen.getByText(/1 di 2 slot/i)).toBeTruthy();
+    expect(screen.getByText(/1 di 2 locandine/i)).toBeTruthy();
 
     // Reset filters from the compact status strip
     fireEvent.click(screen.getByRole('button', { name: /Reset filtri/i }));
-    expect(screen.queryByText(/1 di 2 slot/i)).toBeNull();
+    expect(screen.queryByText(/1 di 2 locandine/i)).toBeNull();
 
     // Click thumbnail on first slot to open ImagePickerModal -> Placeholder tab
     const changeBtns = screen.getAllByRole('button', { name: /Cambia locandina di/i });
     fireEvent.click(changeBtns[0]!);
-    expect(screen.getByRole('button', { name: /Placeholder generico/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Fotogramma/i })).toBeTruthy();
   });
 });

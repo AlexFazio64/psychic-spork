@@ -35,7 +35,7 @@ test.describe('touch & hover (#57 caso 3)', () => {
     const log = await mockTmdbImages(context, { flat: true });
     await seedProject(context, buildTmdbProject(4, quadGrid));
     await page.goto('./');
-    await page.getByRole('button', { name: 'Tela' }).click();
+    await page.getByRole('button', { name: 'Grid' }).click();
     const canvas = canvasLocator(page);
     await expect(canvas).toBeVisible();
     await settle(page, log.total);

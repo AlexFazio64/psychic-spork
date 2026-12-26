@@ -27,7 +27,7 @@ describe('App fullscreen toggle', () => {
     const { container } = render(<App />);
 
     // Add one slot so the collage stage HUD is rendered
-    fireEvent.click(screen.getByRole('button', { name: /^Dal computer$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Dal dispositivo$/i }));
     const closePicker = screen.getByRole('button', { name: /Chiudi/i });
     fireEvent.click(closePicker);
 

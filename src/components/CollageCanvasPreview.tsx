@@ -32,6 +32,7 @@ import {
   selectBaseTmdbSize,
   selectZoomTmdbSize,
 } from '../rendering/imageBitmapCache.ts';
+import { onEmptyPosterVariantChange } from '../storage/emptyPosterIcons.ts';
 import {
   extractDominantColorsBatch,
   renderAmbientBgBitmap,
@@ -759,6 +760,13 @@ const CollageCanvasPreviewInner = React.forwardRef<
     sceneCacheDirtyRef.current = true;
     scheduleDraw();
   }, [project, metrics, localAssetUrls, baseTmdbSize, scheduleDraw]);
+
+  useEffect(() => {
+    return onEmptyPosterVariantChange(() => {
+      sceneCacheDirtyRef.current = true;
+      scheduleDraw();
+    });
+  }, [scheduleDraw]);
 
   // Sync camera & redraw when viewport size, selection, transform, or focusMode changes
   useEffect(() => {
