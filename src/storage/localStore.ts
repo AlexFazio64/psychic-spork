@@ -35,11 +35,15 @@ export function markOnboardingDone(): void {
 }
 
 /**
- * Va chiamata prima di bootstrapActiveProject(), perché bootstrapActiveProject
- * crea sempre una raccolta vuota predefinita se l'indice è vuoto.
+ * Va chiamata prima di bootstrapActiveProject(). Si apre se l'onboarding
+ * non è già stato completato/saltato e non ci sono ancora locandine salvate
+ * (0 raccolte oppure una sola raccolta vuota).
  */
 export function shouldAutoOpenOnboarding(): boolean {
-  return loadProjectsIndex().projects.length === 0 && !isOnboardingDone();
+  if (isOnboardingDone()) return false;
+  const { projects } = loadProjectsIndex();
+  if (projects.length === 0) return true;
+  return projects.length === 1 && projects[0]!.itemCount === 0;
 }
 
 export function loadSettings(): AppSettings {

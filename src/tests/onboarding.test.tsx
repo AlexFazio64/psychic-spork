@@ -28,7 +28,12 @@ describe('Onboarding persistence (#23)', () => {
     localStorage.clear();
   });
 
-  it('auto-opens only when no saved project exists and onboarding is not marked done', () => {
+  it('auto-opens when onboarding is not done and there are no saved posters', () => {
+    expect(shouldAutoOpenOnboarding()).toBe(true);
+
+    // Single empty project (no hardcoded name) should still auto-open
+    const empty = createDefaultProject('Qualsiasi nome');
+    saveProject(empty);
     expect(shouldAutoOpenOnboarding()).toBe(true);
 
     markOnboardingDone();
@@ -38,7 +43,17 @@ describe('Onboarding persistence (#23)', () => {
     clearAllLocalStorageAppKeys();
     expect(shouldAutoOpenOnboarding()).toBe(true);
 
-    saveProject(createDefaultProject('Raccolta esistente'));
+    const nonEmpty = createDefaultProject('Raccolta con film');
+    nonEmpty.items.push({
+      slotId: 's1',
+      status: 'confirmed',
+      rawQuery: 'Test',
+      tmdb: null,
+      image: null,
+      styleOverride: {},
+      customCss: '',
+    });
+    saveProject(nonEmpty);
     expect(shouldAutoOpenOnboarding()).toBe(false);
   });
 });
