@@ -169,7 +169,7 @@ export function ExportModal({ open, onClose }: ExportModalProps) {
 
             <div className="row-2">
               <label className="field">
-                <span className="field-label">Fattore scala</span>
+                <span className="field-label">Scala risoluzione</span>
                 <select
                   className="select"
                   value={scale}
@@ -178,12 +178,12 @@ export function ExportModal({ open, onClose }: ExportModalProps) {
                     setPreflight(null);
                   }}
                 >
-                  <option value={0.5}>0.5× (bozza rapida)</option>
+                  <option value={0.5}>0.5× (bozza)</option>
                   <option value={1}>
                     1× ({stageGeom.stageWidth}×{stageGeom.stageHeight})
                   </option>
                   <option value={1.5}>1.5×</option>
-                  <option value={2}>2× (alta risoluzione)</option>
+                  <option value={2}>2× (alta qualità)</option>
                 </select>
               </label>
 
@@ -194,9 +194,9 @@ export function ExportModal({ open, onClose }: ExportModalProps) {
                   value={format}
                   onChange={(e) => setFormat(e.target.value as ExportFormat)}
                 >
-                  <option value="png">PNG lossless (alfa)</option>
-                  <option value="webp">WebP (compatto, alfa)</option>
-                  <option value="jpeg">JPEG (leggero, no alfa)</option>
+                  <option value="png">PNG (massima qualità, trasparente)</option>
+                  <option value="webp">WebP (compatto, trasparente)</option>
+                  <option value="jpeg">JPEG (leggero, sfondo pieno)</option>
                 </select>
               </label>
             </div>
@@ -220,7 +220,7 @@ export function ExportModal({ open, onClose }: ExportModalProps) {
             )}
 
             <section className="section">
-              <h3 className="section-title">Margine / Bleed extra</h3>
+              <h3 className="section-title">Margine extra</h3>
               <label className="check-row">
                 <input
                   type="checkbox"
@@ -230,7 +230,7 @@ export function ExportModal({ open, onClose }: ExportModalProps) {
                     setPreflight(null);
                   }}
                 />
-                <span>Aggiungi margine trasparente extra (bleed)</span>
+                <span>Aggiungi margine trasparente extra</span>
               </label>
 
               {hasTransform && (
@@ -327,7 +327,7 @@ export function ExportModal({ open, onClose }: ExportModalProps) {
                         }}
                       >
                         <EyeOff size={12} />
-                        <span>Escludi slot</span>
+                        <span>Escludi locandina</span>
                       </button>
                     </div>
                   </div>

@@ -16,6 +16,7 @@ import {
   pruneUnusedLocalAssets,
 } from '../storage/indexedDb.ts';
 import { loadAllReferencedLocalAssetIds } from '../storage/localStore.ts';
+import type { ResolvedTheme, ThemePreference } from '../storage/theme.ts';
 import { clearAmbientBgCache } from '../workers/imageWorkerClient.ts';
 import { NumericField } from './NumericField.tsx';
 
@@ -23,9 +24,19 @@ interface SettingsModalProps {
   open: boolean;
   initialTab?: 'api' | 'storage';
   onClose: () => void;
+  themePreference?: ThemePreference;
+  systemTheme?: ResolvedTheme;
+  onThemePreferenceChange?: (next: ThemePreference) => void;
 }
 
-export function SettingsModal({ open, initialTab = 'api', onClose }: SettingsModalProps) {
+export function SettingsModal({
+  open,
+  initialTab = 'api',
+  onClose,
+  themePreference = 'system',
+  systemTheme = 'dark',
+  onThemePreferenceChange,
+}: SettingsModalProps) {
   const { state, updateSettings, notify, resetAllLocalData } = useStudio();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const wasOpenRef = useRef(false);
@@ -144,19 +155,19 @@ export function SettingsModal({ open, initialTab = 'api', onClose }: SettingsMod
       {open && (
         <div className="modal-inner">
           <div className="modal-header">
-            <h2>Impostazioni e Archivio</h2>
+            <h2>Impostazioni</h2>
             <button className="btn btn-ghost btn-sm" onClick={onClose}>
               Chiudi
             </button>
           </div>
 
-          <div className="panel-tabs" style={{ gridTemplateColumns: '1fr 1fr', padding: '6px 18px' }}>
+          <div className="panel-tabs cols-2" style={{ padding: '0 18px' }}>
             <button
               className={`panel-tab ${tab === 'api' ? 'active' : ''}`}
               onClick={() => setTab('api')}
             >
               <KeyRound size={13} />
-              <span>TMDB API (BYOK)</span>
+              <span>Connessione TMDB</span>
             </button>
             <button
               className={`panel-tab ${tab === 'storage' ? 'active' : ''}`}
@@ -166,11 +177,47 @@ export function SettingsModal({ open, initialTab = 'api', onClose }: SettingsMod
               }}
             >
               <Database size={13} />
-              <span>Archivio e Cache</span>
+              <span>Memoria e cache</span>
             </button>
           </div>
 
           <div className="modal-body scroller">
+            <section className="inspector-section" style={{ borderTop: 'none', paddingTop: 0 }}>
+              <h3 className="section-title">Aspetto interfaccia</h3>
+              <div className="theme-choice-group" role="group" aria-label="Tema interfaccia">
+                {(
+                  [
+                    {
+                      value: 'system' as ThemePreference,
+                      title: 'Segui dispositivo',
+                      sub: `Attualmente ${systemTheme === 'dark' ? 'scuro' : 'chiaro'}`,
+                    },
+                    {
+                      value: 'dark' as ThemePreference,
+                      title: 'Scuro',
+                      sub: 'Camera oscura',
+                    },
+                    {
+                      value: 'light' as ThemePreference,
+                      title: 'Chiaro',
+                      sub: 'Tavolo luminoso',
+                    },
+                  ]
+                ).map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={themePreference === opt.value}
+                    className={`theme-choice-btn ${themePreference === opt.value ? 'active' : ''}`}
+                    onClick={() => onThemePreferenceChange?.(opt.value)}
+                  >
+                    <span className="theme-choice-title">{opt.title}</span>
+                    <span className="theme-choice-sub">{opt.sub}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+
             {tab === 'api' && (
               <>
                 <div className="notice info">
@@ -218,7 +265,7 @@ export function SettingsModal({ open, initialTab = 'api', onClose }: SettingsMod
                 </div>
 
                 <label className="field">
-                  <span className="field-label">Tipo credenziale TMDB</span>
+                  <span className="field-label">Tipo di chiave TMDB</span>
                   <select
                     className="select"
                     value={draft.authType}
@@ -284,7 +331,7 @@ export function SettingsModal({ open, initialTab = 'api', onClose }: SettingsMod
 
                 <div className="row-2">
                   <label className="field">
-                    <span className="field-label">Qualità anteprima griglia</span>
+                    <span className="field-label">Qualità anteprima</span>
                     <select
                       className="select"
                       value={draft.previewQuality}
@@ -353,7 +400,7 @@ export function SettingsModal({ open, initialTab = 'api', onClose }: SettingsMod
                 </div>
 
                 <section className="section">
-                  <h3 className="section-title">Pulizia manuale</h3>
+                  <h3 className="section-title">Pulizia memoria</h3>
                   <div className="inline-row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
                     <div>
                       <div style={{ fontWeight: 500 }}>Svuota cache API e anteprime</div>
@@ -389,7 +436,7 @@ export function SettingsModal({ open, initialTab = 'api', onClose }: SettingsMod
                 </section>
 
                 <section className="section">
-                  <h3 className="section-title">Zona pericolosa</h3>
+                  <h3 className="section-title">Ripristina tutto</h3>
                   <button
                     className="btn btn-danger"
                     disabled={busyCache}

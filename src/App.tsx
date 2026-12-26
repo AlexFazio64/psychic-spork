@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Layers, LayoutGrid, SlidersHorizontal, X } from 'lucide-react';
-import { CollageViewport } from './components/CollageViewport.tsx';
+import { CollageViewport, type CanvasFocusMode } from './components/CollageViewport.tsx';
 import { ExportModal } from './components/ExportModal.tsx';
 import { ImagePickerModal } from './components/ImagePickerModal.tsx';
 import { LeftSidebar, type SidebarTab } from './components/LeftSidebar.tsx';
@@ -13,6 +13,7 @@ import { TopBar } from './components/TopBar.tsx';
 import { ViewportGuard } from './components/ViewportGuard.tsx';
 import { getBatchCounts } from './domain/batch.ts';
 import { StudioProvider, useStudio } from './state/studioContext.tsx';
+import { useThemePreference } from './storage/theme.ts';
 
 type MobilePane = 'films' | 'preview' | 'editor';
 
@@ -45,6 +46,7 @@ function ToastHost() {
 
 function StudioShell() {
   const { state } = useStudio();
+  const theme = useThemePreference();
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('search');
   const [mobilePane, setMobilePane] = useState<MobilePane>('preview');
   const [inspectorJump, setInspectorJump] = useState<InspectorJumpRequest | null>(null);
@@ -53,6 +55,7 @@ function StudioShell() {
   const [scrollToSelectedNonce, setScrollToSelectedNonce] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [focusMode, setFocusMode] = useState<CanvasFocusMode>('off');
   const pendingCanvasScrollRef = useRef(false);
 
   const batchCounts = useMemo(
@@ -61,7 +64,7 @@ function StudioShell() {
   );
   const hasBatchAttention = batchCounts.pending + batchCounts.skipped > 0;
 
-  // Trigger auto-scroll whenever the user returns to Lista after selecting on the canvas (#18)
+  // Trigger auto-scroll whenever the user returns to Locandine after selecting on the canvas (#18)
   useEffect(() => {
     if (!pendingCanvasScrollRef.current) return;
     const isMobile = typeof window !== 'undefined' && window.innerWidth <= 1024;
@@ -84,10 +87,16 @@ function StudioShell() {
     }
   };
 
+  const cycleFocusMode = () => {
+    setFocusMode((prev) => (prev === 'off' ? 'dim' : prev === 'dim' ? 'blur' : 'off'));
+  };
+
   return (
     <div className="studio-shell">
       <TopBar
         effectiveScale={effectiveScale}
+        focusMode={focusMode}
+        onCycleFocusMode={cycleFocusMode}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenExport={() => setExportOpen(true)}
         onToggleFullscreen={() => {
@@ -105,6 +114,8 @@ function StudioShell() {
         />
 
         <CollageViewport
+          focusMode={focusMode}
+          onCycleFocusMode={cycleFocusMode}
           onEffectiveScaleChange={setEffectiveScale}
           fullscreenRequestNonce={fullscreenNonce}
           onSelectSlotFromCanvas={handleSelectSlotFromCanvas}
@@ -141,7 +152,7 @@ function StudioShell() {
               </span>
             )}
           </span>
-          <span>Film</span>
+          <span>Locandine</span>
         </button>
 
         <button
@@ -151,7 +162,7 @@ function StudioShell() {
           onClick={() => setMobilePane('preview')}
         >
           <LayoutGrid size={18} />
-          <span>Anteprima</span>
+          <span>Tela</span>
         </button>
 
         <button
@@ -161,12 +172,18 @@ function StudioShell() {
           onClick={() => setMobilePane('editor')}
         >
           <SlidersHorizontal size={18} />
-          <span>Editor</span>
+          <span>Aspetto</span>
         </button>
       </nav>
 
       <ImagePickerModal />
-      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        themePreference={theme.preference}
+        systemTheme={theme.systemScheme}
+        onThemePreferenceChange={theme.setPreference}
+      />
       <ExportModal open={exportOpen} onClose={() => setExportOpen(false)} />
       <ToastHost />
       <ViewportGuard />
@@ -181,4 +198,5 @@ export function App() {
     </StudioProvider>
   );
 }
+
 export default App;

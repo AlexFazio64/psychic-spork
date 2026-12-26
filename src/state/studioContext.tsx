@@ -48,7 +48,7 @@ interface StudioState {
   toast: { message: string; tone: 'ok' | 'warn' | 'danger' | 'info' } | null;
 }
 
-type StudioAction =
+export type StudioAction =
   | { type: 'SET_SETTINGS'; settings: AppSettings }
   | { type: 'SET_PROJECT'; project: Project; index?: ProjectsIndex }
   | { type: 'SET_PROJECTS_INDEX'; index: ProjectsIndex }

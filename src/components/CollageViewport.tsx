@@ -24,9 +24,11 @@ import {
   type CollageCanvasPreviewHandle,
 } from './CollageCanvasPreview.tsx';
 
-type CanvasFocusMode = 'off' | 'dim' | 'blur';
+export type CanvasFocusMode = 'off' | 'dim' | 'blur';
 
 interface CollageViewportProps {
+  focusMode: CanvasFocusMode;
+  onCycleFocusMode: () => void;
   onEffectiveScaleChange: (scale: number) => void;
   onJumpToSearch: () => void;
   onInspectSelectedSlot: () => void;
@@ -50,6 +52,8 @@ function clampScale(value: number): number {
 }
 
 export function CollageViewport({
+  focusMode,
+  onCycleFocusMode,
   onEffectiveScaleChange,
   onJumpToSearch,
   onInspectSelectedSlot,
@@ -83,7 +87,6 @@ export function CollageViewport({
   const [pan, setPan] = useState<Point>({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [focusMode, setFocusMode] = useState<CanvasFocusMode>('off');
 
   const pointersRef = useRef<Map<number, Point>>(new Map());
   const panStartRef = useRef<{
@@ -634,24 +637,17 @@ export function CollageViewport({
                 }}
               >
                 <Upload size={14} />
-                <span>Carica immagine locale</span>
+                <span>Carica immagine</span>
               </button>
             </div>
           </div>
         ) : (
           <>
             {/* Floating HUD overlay — zero fixed vertical bar wasted */}
-            <div className="stage-hud" role="region" aria-label="Controlli vista collage">
+            <div className="stage-hud" role="region" aria-label="Controlli vista tela">
               <div className="stage-hud-left">
                 <span className="stage-hud-info">
                   {metrics.canvasWidth}×{metrics.canvasHeight} · {metrics.cols}×{metrics.rows}
-                </span>
-                <span
-                  className="hud-engine-badge is-gpu"
-                  data-engine-badge="gpu"
-                  title="Rendering Canvas 2D accelerato GPU (memoria costante)"
-                >
-                  GPU
                 </span>
               </div>
 
@@ -680,7 +676,7 @@ export function CollageViewport({
                 <button
                   type="button"
                   className="hud-btn"
-                  title="Adatta e centra"
+                  title="Adatta la tela allo schermo"
                   aria-label="Adatta allo schermo"
                   onClick={fitAndCenter}
                 >
@@ -692,27 +688,23 @@ export function CollageViewport({
                   aria-pressed={focusMode !== 'off'}
                   title={
                     focusMode === 'off'
-                      ? 'Modalità focus: disattivata (clicca per attenuare gli altri slot)'
+                      ? 'Luce sala: normale (clicca per attenuare le altre locandine)'
                       : focusMode === 'dim'
-                        ? 'Modalità focus: scuro (clicca per aggiungere blur)'
-                        : 'Modalità focus: scuro + blur (clicca per disattivare)'
+                        ? 'Luce sala: soffusa (clicca per sfocare le altre locandine)'
+                        : 'Luce sala: sfocata (clicca per tornare normale)'
                   }
                   aria-label={
                     focusMode === 'off'
-                      ? 'Attiva modalità focus'
+                      ? 'Attiva luce sala soffusa'
                       : focusMode === 'dim'
-                        ? 'Modalità focus scuro, passa a blur'
-                        : 'Disattiva modalità focus'
+                        ? 'Luce sala soffusa, passa a sfocata'
+                        : 'Disattiva luce sala'
                   }
-                  onClick={() =>
-                    setFocusMode((prev) =>
-                      prev === 'off' ? 'dim' : prev === 'dim' ? 'blur' : 'off',
-                    )
-                  }
+                  onClick={onCycleFocusMode}
                 >
                   <Focus size={14} />
                   {focusMode !== 'off' && (
-                    <span>{focusMode === 'dim' ? 'Dim' : 'Blur'}</span>
+                    <span>{focusMode === 'dim' ? 'Soffusa' : 'Sfocata'}</span>
                   )}
                 </button>
                 <button
@@ -752,7 +744,7 @@ export function CollageViewport({
       </div>
 
       {selectedSlot && !isFullscreen && (
-        <div className="mobile-slot-bar" aria-label="Azioni rapide slot selezionato">
+        <div className="mobile-slot-bar" aria-label="Azioni rapide locandina selezionata">
           <span className="mobile-slot-title">{selectedLabel}</span>
           <div className="inline-row" style={{ gap: 6 }}>
             <button
@@ -770,17 +762,17 @@ export function CollageViewport({
               }
             >
               <ImageIcon size={14} />
-              <span>Poster</span>
+              <span>Locandina</span>
             </button>
             <button type="button" className="btn btn-sm" onClick={onInspectSelectedSlot}>
               <Paintbrush size={14} />
-              <span>Stile</span>
+              <span>Aspetto</span>
             </button>
             <button
               type="button"
               className="icon-btn bordered"
-              title="Rimuovi slot"
-              aria-label="Rimuovi slot selezionato"
+              title="Rimuovi locandina"
+              aria-label="Rimuovi locandina selezionata"
               onClick={() => dispatch({ type: 'REMOVE_SLOT', slotId: selectedSlot.slotId })}
             >
               <Trash2 size={15} />
@@ -788,8 +780,8 @@ export function CollageViewport({
             <button
               type="button"
               className="icon-btn"
-              title="Deseleziona slot"
-              aria-label="Deseleziona slot"
+              title="Deseleziona locandina"
+              aria-label="Deseleziona locandina"
               onClick={() => dispatch({ type: 'SELECT_SLOT', slotId: null })}
             >
               <X size={16} />

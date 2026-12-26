@@ -375,7 +375,7 @@ export function ImagePickerModal() {
                       onChange={(e) => setLanguage(e.target.value)}
                     >
                       <option value="all">Tutte le lingue</option>
-                      <option value="null">Solo textless (nessun testo)</option>
+                      <option value="null">Senza testo</option>
                       {availableLanguages.map((l) => (
                         <option key={l} value={l}>
                           {l.toUpperCase()}
@@ -501,7 +501,7 @@ export function ImagePickerModal() {
             {tab === 'remote' && (
               <div className="field" style={{ gap: 10 }}>
                 <label className="field">
-                  <span className="field-label">URL pubblico immagine (HTTPS)</span>
+                  <span className="field-label">Indirizzo immagine (HTTPS)</span>
                   <input
                     className="input"
                     type="url"

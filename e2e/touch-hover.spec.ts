@@ -1,8 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
 import { buildTmdbProject, canvasLocator, mockTmdbImages, seedProject, settle, quadGrid } from './support/fixtures.ts';
 
-/** Counts amber-ish pixels (hover ring rgba(224,163,59,.72)) on the (flat blue-grey) canvas. */
-async function goldPixels(page: Page): Promise<number> {
+/** Counts vermilion pixels (hover ring rgba(220,104,75,.78)) on the (flat blue-grey) canvas. */
+async function hoverAccentPixels(page: Page): Promise<number> {
   return page.evaluate(() => {
     const c = document.querySelector('canvas.collage-canvas-el') as HTMLCanvasElement;
     const ctx = document.createElement('canvas');
@@ -13,7 +13,7 @@ async function goldPixels(page: Page): Promise<number> {
     const d = g.getImageData(0, 0, c.width, c.height).data;
     let n = 0;
     for (let i = 0; i < d.length; i += 4) {
-      if (d[i] > 140 && d[i] - d[i + 2] > 70 && d[i + 1] > 90 && d[i + 1] < 200) n++;
+      if (d[i] > 135 && d[i] - d[i + 2] > 65 && d[i + 1] > 70 && d[i + 1] < 190) n++;
     }
     return n;
   });
@@ -35,7 +35,7 @@ test.describe('touch & hover (#57 caso 3)', () => {
     const log = await mockTmdbImages(context, { flat: true });
     await seedProject(context, buildTmdbProject(4, quadGrid));
     await page.goto('./');
-    await page.getByRole('button', { name: 'Anteprima' }).click();
+    await page.getByRole('button', { name: 'Tela' }).click();
     const canvas = canvasLocator(page);
     await expect(canvas).toBeVisible();
     await settle(page, log.total);
@@ -49,12 +49,12 @@ test.describe('touch & hover (#57 caso 3)', () => {
     const cx = box.x + box.width / 2;
     const cy = box.y + box.height / 2;
 
-    const baseline = await goldPixels(page);
+    const baseline = await hoverAccentPixels(page);
     const noHover = async (step: string) => {
       await expect(page.locator('.viewport-stage')).not.toHaveClass(/has-slot-hover/);
-      const after = await goldPixels(page);
-      // l'anello hover ambra e' ~centinaia di pixel: persistente = regressione (#56)
-      expect(after, `${step}: gold baseline=${baseline} after=${after}`).toBeLessThanOrEqual(baseline + 50);
+      const after = await hoverAccentPixels(page);
+      // l'anello hover vermiglio e' ~centinaia di pixel: persistente = regressione (#56)
+      expect(after, `${step}: accent baseline=${baseline} after=${after}`).toBeLessThanOrEqual(baseline + 50);
     };
 
     // drag con un dito che parte sopra uno slot (pan, nessuna selezione)
