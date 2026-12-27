@@ -1,0 +1,16 @@
+.git/
+.github/
+.env*
+.venv/
+venv/
+__pycache__/
+*.pyc
+node_modules/
+e2e/
+playwright.config.ts
+coverage/
+*.map
+*.d.ts
+*.tsbuildinfo
+.cache/
+.turbo/
