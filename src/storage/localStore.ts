@@ -12,9 +12,38 @@ export const SETTINGS_STORAGE_KEY = 'ps_tmdb_settings_v1';
 export const PROJECTS_INDEX_KEY = 'ps_projects_index_v1';
 export const PROJECT_KEY_PREFIX = 'ps_project_';
 export const PROJECT_KEY_SUFFIX = '_v1';
+export const ONBOARDING_DONE_KEY = 'ps_onboarding_done_v1';
 
 export function getProjectKey(id: string): string {
   return `${PROJECT_KEY_PREFIX}${id}${PROJECT_KEY_SUFFIX}`;
+}
+
+export function isOnboardingDone(): boolean {
+  try {
+    return localStorage.getItem(ONBOARDING_DONE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markOnboardingDone(): void {
+  try {
+    localStorage.setItem(ONBOARDING_DONE_KEY, '1');
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+/**
+ * Va chiamata prima di bootstrapActiveProject(). Si apre se l'onboarding
+ * non è già stato completato/saltato e non ci sono ancora locandine salvate
+ * (0 raccolte oppure una sola raccolta vuota).
+ */
+export function shouldAutoOpenOnboarding(): boolean {
+  if (isOnboardingDone()) return false;
+  const { projects } = loadProjectsIndex();
+  if (projects.length === 0) return true;
+  return projects.length === 1 && projects[0]!.itemCount === 0;
 }
 
 export function loadSettings(): AppSettings {

@@ -36,6 +36,7 @@ import {
   loadSettings,
   saveProject,
   saveSettings,
+  shouldAutoOpenOnboarding,
 } from '../storage/localStore.ts';
 
 interface StudioState {
@@ -46,6 +47,7 @@ interface StudioState {
   previousItemsOrder: string[] | null;
   zoom: number; // 0 = auto-fit preview
   toast: { message: string; tone: 'ok' | 'warn' | 'danger' | 'info' } | null;
+  shouldAutoOpenOnboarding: boolean;
 }
 
 export type StudioAction =
@@ -433,12 +435,14 @@ interface StudioContextValue {
   pickerRequest: { slotId: string; initialTab: 'tmdb' | 'local' | 'remote' | 'placeholder' } | null;
   closeImagePicker: () => void;
   addPlaceholderSlot: (rawQuery?: string, status?: SlotItem['status']) => SlotItem;
+  onboardingResetNonce: number;
 }
 
 const StudioContext = createContext<StudioContextValue | null>(null);
 
 function initState(): StudioState {
   const settings = loadSettings();
+  const autoOpenOnboarding = shouldAutoOpenOnboarding();
   const { index, activeProject } = bootstrapActiveProject();
   const isMobile = typeof window !== 'undefined' && window.innerWidth <= 1024;
   return {
@@ -449,11 +453,13 @@ function initState(): StudioState {
     previousItemsOrder: null,
     zoom: 0,
     toast: null,
+    shouldAutoOpenOnboarding: autoOpenOnboarding,
   };
 }
 
 export function StudioProvider({ children }: { children: React.ReactNode }) {
   const [state, dispatch] = useReducer(studioReducer, undefined, initState);
+  const [onboardingResetNonce, setOnboardingResetNonce] = useState(0);
   const [localAssetUrls, setLocalAssetUrls] = useState<Record<string, string>>({});
   const objectUrlsRef = useRef<Map<string, string>>(new Map());
   const toastTimerRef = useRef<number | null>(null);
@@ -619,6 +625,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
       type: 'UPDATE_GLOBAL_STYLE',
       patch: createDefaultGlobalStyle(),
     });
+    setOnboardingResetNonce((n) => n + 1);
     notify('Tutti i dati locali sono stati azzerati.', 'info');
   }, [notify]);
 
@@ -669,6 +676,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
       pickerRequest,
       closeImagePicker,
       addPlaceholderSlot,
+      onboardingResetNonce,
     }),
     [
       state,
@@ -688,6 +696,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
       pickerRequest,
       closeImagePicker,
       addPlaceholderSlot,
+      onboardingResetNonce,
     ],
   );
 
